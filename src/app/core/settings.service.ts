@@ -16,6 +16,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reminderLeadMinutes: 60,
   browserNotifications: false,
   retentionDays: 90,
+  ttsEnabled: true,
+  ttsProvider: 'browser',
+  ttsRate: 1,
+  ttsVoices: {},
+  ttsAutoSpeak: false,
 };
 
 @Injectable({ providedIn: 'root' })

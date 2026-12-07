@@ -80,4 +80,13 @@ export interface AppSettings {
   reminderLeadMinutes: number;
   browserNotifications: boolean;
   retentionDays: number;
+  /** Text-to-speech ("Read aloud") */
+  ttsEnabled: boolean;
+  ttsProvider: string;
+  /** 0.5 – 2, 1 = normal */
+  ttsRate: number;
+  /** Preferred voice id per BCP-47 tag, e.g. { 'hi-IN': 'Google हिन्दी' } */
+  ttsVoices: Record<string, string>;
+  /** Read AI assistant replies out loud as they arrive */
+  ttsAutoSpeak: boolean;
 }

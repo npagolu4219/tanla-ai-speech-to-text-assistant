@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { CallStore } from '../../core/call-store.service';
 import { SettingsStore } from '../../core/settings.service';
@@ -7,10 +7,13 @@ import { SearchService } from '../../core/search.service';
 import { Icon } from '../../shared/icon';
 import { DuePipe, DurationPipe, InitialsPipe, WhenPipe } from '../../shared/pipes';
 import { avatarClass } from '../../shared/call-row';
+import { SpeakButton } from '../../shared/speak-button';
+import { LANG_TAGS, SpeechSegment, TtsService } from '../../core/tts.service';
+import { TranscriptLine } from '../../core/models';
 
 @Component({
   selector: 'app-call-detail',
-  imports: [RouterLink, Icon, DurationPipe, WhenPipe, InitialsPipe, DuePipe],
+  imports: [RouterLink, Icon, DurationPipe, WhenPipe, InitialsPipe, DuePipe, SpeakButton],
   templateUrl: './call-detail.html',
   styleUrl: './call-detail.scss',
 })
@@ -22,6 +25,7 @@ export class CallDetail {
   protected notify = inject(NotificationService);
   private searchSvc = inject(SearchService);
   private router = inject(Router);
+  private tts = inject(TtsService);
 
   protected call = computed(() => this.store.calls().find((c) => c.id === this.id()));
   protected avClass = computed(() => (this.call() ? avatarClass(this.call()!) : ''));
@@ -62,10 +66,45 @@ export class CallDetail {
   protected newAction = signal('');
   protected newDue = signal('');
 
+  // ── Read aloud (text-to-speech) ──
+  private static readonly EN = LANG_TAGS.English;
+
+  protected summarySpeech = computed<SpeechSegment[]>(() => {
+    const c = this.call();
+    if (!c) return [];
+    const kp = c.insights.keyPoints;
+    return [
+      { text: `Call with ${c.callerName}. ${c.summary}`, lang: CallDetail.EN },
+      ...(kp.length ? [{ text: `Key points. ${kp.map((k) => k.replace(/[.\s]*$/, '.')).join(' ')}`, lang: CallDetail.EN }] : []),
+    ];
+  });
+
+  protected actionsSpeech = computed<SpeechSegment[]>(() => {
+    const open = (this.call()?.actionItems ?? []).filter((a) => !a.done);
+    if (!open.length) return [{ text: 'All action items from this call are done.', lang: CallDetail.EN }];
+    const fmt = (iso: string) => new Date(iso).toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+    return [
+      {
+        text: `${open.length} open action item${open.length > 1 ? 's' : ''}. ` +
+          open.map((a, i) => `${i + 1}. ${a.text}${a.due ? `, due ${fmt(a.due)}` : ''}.`).join(' '),
+        lang: CallDetail.EN,
+      },
+    ];
+  });
+
+  /** A transcript line in the call's language; falls back to the English translation when no voice is installed. */
+  protected lineSpeech(l: TranscriptLine): SpeechSegment[] {
+    const lang = LANG_TAGS[this.call()?.language ?? 'English'];
+    return [{ text: l.text, lang, fallback: l.translation }];
+  }
+
   protected sentimentPct = computed(() => ((this.call()?.insights.sentimentScore ?? 0) + 1) * 50);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearInterval(this.timer));
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(this.timer);
+      this.tts.stop();
+    });
     // keep the active transcript line in view while playing
     effect(() => {
       const i = this.activeIdx();
@@ -77,6 +116,7 @@ export class CallDetail {
     effect(() => {
       this.id();
       this.stop();
+      untracked(() => this.tts.stop());
       this.pos.set(0);
     });
   }

@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 import { LiveCall } from './live-call';
 import { AiProvider, AiService, MockAiProvider } from '../../core/ai.service';
 import { CallStore } from '../../core/call-store.service';
+import { BrowserTtsProvider, TtsProvider } from '../../core/tts.service';
 
 describe('LiveCall flow (unknown caller scenario)', () => {
   beforeEach(() => {
@@ -11,7 +12,7 @@ describe('LiveCall flow (unknown caller scenario)', () => {
     vi.useFakeTimers();
     TestBed.configureTestingModule({
       imports: [LiveCall],
-      providers: [provideRouter([]), { provide: AiProvider, useClass: MockAiProvider }],
+      providers: [provideRouter([]), { provide: AiProvider, useClass: MockAiProvider }, { provide: TtsProvider, useClass: BrowserTtsProvider }],
     });
   });
   afterEach(() => vi.useRealTimers());

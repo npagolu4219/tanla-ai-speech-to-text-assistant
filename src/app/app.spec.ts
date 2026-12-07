@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { App } from './app';
 import { AiProvider, MockAiProvider } from './core/ai.service';
 import { SearchService } from './core/search.service';
+import { BrowserTtsProvider, TtsProvider } from './core/tts.service';
 import { MOCK_CALLS } from './data/mock-calls';
 
 describe('App', () => {
@@ -10,7 +11,7 @@ describe('App', () => {
     localStorage.clear();
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter([]), { provide: AiProvider, useClass: MockAiProvider }],
+      providers: [provideRouter([]), { provide: AiProvider, useClass: MockAiProvider }, { provide: TtsProvider, useClass: BrowserTtsProvider }],
     }).compileComponents();
   });
 

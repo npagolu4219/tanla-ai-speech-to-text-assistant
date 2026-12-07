@@ -5,6 +5,12 @@
   </div>
   <div class="row">
     <span class="chip outline"><app-icon name="bot" [size]="13" /> {{ ai.providerName }}</span>
+    @if (tts.enabled()) {
+      <label class="row small" style="gap:8px;cursor:pointer" title="Read replies aloud as they arrive">
+        <app-icon name="volume" [size]="15" /> Speak replies
+        <span class="switch"><input type="checkbox" [checked]="settings.settings().ttsAutoSpeak" (change)="toggleAutoSpeak()" /><span></span></span>
+      </label>
+    }
     @if (msgs().length) { <button class="btn sm" (click)="clear()">New chat</button> }
   </div>
 </div>
@@ -23,7 +29,7 @@
         </div>
       </div>
     }
-    @for (m of msgs(); track $index) {
+    @for (m of msgs(); track m.id) {
       @if (m.role === 'user') {
         <div class="msg user"><p>{{ m.text }}</p></div>
       } @else {
@@ -44,6 +50,7 @@
               </ul>
             }
             @if (r.outro) { <p class="muted small">{{ r.outro }}</p> }
+            <div class="reply-tools"><app-speak [id]="'reply-' + m.id" [segments]="speech(r)" /></div>
           </div>
         </div>
       }

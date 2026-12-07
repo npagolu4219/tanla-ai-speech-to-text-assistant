@@ -4,6 +4,7 @@ import { CallStore } from '../../core/call-store.service';
 import { NotificationService } from '../../core/notification.service';
 import { AppSettings, Language } from '../../core/models';
 import { Icon } from '../../shared/icon';
+import { LANG_TAGS, SAMPLE_TEXT, TtsService } from '../../core/tts.service';
 
 @Component({
   selector: 'app-settings',
@@ -17,6 +18,9 @@ import { Icon } from '../../shared/icon';
     .opt small { color:var(--muted); font-size:12.5px; }
     .opt select { width:auto; min-width:180px; }
     .langs { display:flex; flex-wrap:wrap; gap:8px; }
+    .voice { display:grid; grid-template-columns: 90px 1fr auto; gap:10px; align-items:center; padding:6px 0; }
+    .voice select { width:100%; min-width:0; }
+    .voice .none { color:var(--muted); font-size:12.5px; }
     .note { background:var(--info-soft); color:var(--brand-ink); border-radius:10px; padding:12px 14px; font-size:13px; }
     @media (max-width: 1000px) { .grid2 { grid-template-columns:1fr; } }
   `,
@@ -25,6 +29,8 @@ export class Settings {
   protected s = inject(SettingsStore);
   private calls = inject(CallStore);
   private notify = inject(NotificationService);
+  protected tts = inject(TtsService);
+  protected tags = LANG_TAGS;
 
   protected languages: Language[] = ['English', 'Telugu', 'Hindi', 'Tamil', 'Kannada'];
   protected stt = [
@@ -41,13 +47,34 @@ export class Settings {
     { v: 'enterprise', l: 'Enterprise LLM (self-hosted)' },
   ];
 
+  protected ttsEngines = [
+    { v: 'browser', l: 'Browser voices (free, on-device)' },
+    { v: 'azure', l: 'Azure AI Speech (Neural TTS)' },
+    { v: 'google', l: 'Google Cloud Text-to-Speech' },
+    { v: 'bhashini', l: 'Bhashini (Indic languages)' },
+    { v: 'elevenlabs', l: 'ElevenLabs' },
+  ];
+  protected rates = [0.75, 1, 1.25, 1.5];
+
+  protected setVoice(lang: Language, id: string) {
+    const tag = LANG_TAGS[lang];
+    const voices = { ...this.s.settings().ttsVoices };
+    if (id) voices[tag] = id;
+    else delete voices[tag];
+    this.s.patch({ ttsVoices: voices });
+  }
+
+  protected testVoice(lang: Language) {
+    this.tts.toggle(`test-${lang}`, [{ text: SAMPLE_TEXT[lang], lang: LANG_TAGS[lang], fallback: SAMPLE_TEXT.English }]);
+  }
+
   protected toggle(k: keyof AppSettings) {
     this.s.patch({ [k]: !this.s.settings()[k] } as Partial<AppSettings>);
   }
 
   protected set<K extends keyof AppSettings>(k: K, v: AppSettings[K]) {
     this.s.patch({ [k]: v } as Partial<AppSettings>);
-    if (k === 'sttProvider' || k === 'llmProvider') {
+    if (k === 'sttProvider' || k === 'llmProvider' || k === 'ttsProvider') {
       if (v !== 'mock') this.notify.show({ title: 'Preference saved', body: 'Real providers need backend API keys. The demo keeps using local mock data.', kind: 'info' }, 5000);
     }
   }

@@ -109,7 +109,9 @@
           <h3>Record and transcribe this call?</h3>
           <p class="muted">
             @if (settings.settings().announceRecording) {
-              The caller will hear: <em>“This call may be recorded and transcribed by an AI assistant.”</em>
+              The caller will hear: <em>“{{ disclosure()[0].text }}”</em>
+              @if (scenario().language !== 'English') { <span class="small">({{ disclosure()[0].fallback }})</span> }
+              <app-speak id="disclosure" [segments]="disclosure()" label="Preview" />
             } @else {
               The recording disclosure is turned off in settings. Make sure you have the caller's consent.
             }

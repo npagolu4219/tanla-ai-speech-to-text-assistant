@@ -23,7 +23,9 @@ npm run build    # production build → dist/
 | **Smart search** | Natural-language search (understands "unknown", "telugu", "yesterday", "negative", "pending" … plus synonyms) or exact keyword mode, with highlighted snippets |
 | **AI assistant** | Chat over call history: "What did I promise this week?", "Any spam calls?", etc., with links to source calls |
 | **Action items** | Tasks, commitments, follow-ups and deadlines grouped by Overdue / Today / Next 7 days |
-| **Settings** | Auto-record, consent disclosure, retention, language detection, STT/LLM provider choice, reminders, browser notifications, reset demo data |
+| **Settings** | Auto-record, consent disclosure, retention, language detection, STT/LLM/TTS provider choice, read-aloud voices & rate, reminders, browser notifications, reset demo data |
+
+**Read aloud (text-to-speech)** works on every screen that has a speaker icon: call summaries, open action items, individual transcript lines (in the call's language, or the English translation when no voice is installed), AI assistant replies (one tap, or *Speak replies* to read every answer automatically), and the recording disclosure spoken to the caller in their language on the Live call screen.
 
 Reminders: an in-app engine checks due action items every 30 s and shows toasts (and browser notifications if enabled).
 
@@ -35,6 +37,7 @@ src/app/
     models.ts               Call, TranscriptLine, ActionItem, Insights …
     call-store.service.ts   signal-based call repository (localStorage)
     ai.service.ts           AiProvider contract + MockAiProvider
+    tts.service.ts          TtsProvider contract, BrowserTtsProvider, BackendTtsProvider, TtsService
     search.service.ts       NL query parsing, synonym expansion, scoring, highlighting
     notification.service.ts toasts + reminder engine
     settings.service.ts
@@ -42,7 +45,7 @@ src/app/
     mock-calls.ts           10 dummy calls (English / Telugu / Hindi, known + unknown)
     live-scenarios.ts       scripted calls for the Live Call simulator
   pages/                    dashboard, calls, call-detail, live-call, search, assistant, actions, settings
-  shared/                   icon set, call row, pipes
+  shared/                   icon set, call row, pipes, read-aloud button (speak-button.ts)
 ```
 
 ## Moving to real services
@@ -54,7 +57,13 @@ src/app/
    { provide: AiProvider, useClass: BackendAiProvider }
    ```
    Keep API keys on the server.
-4. **Call recording** depends on the platform: Android call-recording / accessibility APIs, a VoIP or cloud-telephony integration, or an operator-side recording. iOS does not let third-party apps record native calls. Consent disclosure must meet local regulations.
+4. **Text-to-speech**: the demo uses the browser's own voices (`BrowserTtsProvider`, Web Speech API). It's free and needs no keys, but which voices exist depends on the OS and browser: English and Hindi are common, while Telugu, Tamil and Kannada are often missing. For production voices, register the backend provider in `app.config.ts`:
+   ```ts
+   { provide: TtsProvider, useClass: BackendTtsProvider },
+   { provide: TTS_ENDPOINT, useValue: 'https://api.example.com/tts' }, // optional, default /api/tts
+   ```
+   The app POSTs `{ text, lang, voice, rate }` (`lang` is `en-IN`, `hi-IN`, `te-IN`, `ta-IN` or `kn-IN`) and plays the audio your server returns (`audio/mpeg` or `audio/wav`). On the server, call Azure Neural TTS (e.g. `hi-IN-SwaraNeural`, `te-IN-ShrutiNeural`), Google Cloud Text-to-Speech, Bhashini or ElevenLabs, and keep the API key there. Cache audio by text + voice to save cost. On a real call, the recording disclosure has to be played into the call audio by the telephony layer, not on the device speaker.
+5. **Call recording** depends on the platform: Android call-recording / accessibility APIs, a VoIP or cloud-telephony integration, or an operator-side recording. iOS does not let third-party apps record native calls. Consent disclosure must meet local regulations.
 
 All demo state is stored in the browser. Use **Settings → Restore demo data** to reset it.
 

@@ -45,6 +45,7 @@
   ul { margin: 10px 0 4px; padding-left: 18px; }
   li { margin: 8px 0; span { display: block; } small { display: block; color: var(--muted); font-size: 12px; } }
   .src { font-size: 12px; text-decoration: none; font-weight: 500; }
+  .reply-tools { display: flex; justify-content: flex-end; margin: 4px -8px -6px 0; }
 }
 .typing { display: flex; gap: 4px; align-items: center; padding: 14px 16px; i { width: 7px; height: 7px; border-radius: 50%; background: #b3b3ad; animation: blink 1s infinite; } i:nth-child(2) { animation-delay: 0.2s; } i:nth-child(3) { animation-delay: 0.4s; } }
 .composer { display: flex; gap: 8px; padding: 14px; border-top: 1px solid var(--line); .input { padding: 11px 14px; } }

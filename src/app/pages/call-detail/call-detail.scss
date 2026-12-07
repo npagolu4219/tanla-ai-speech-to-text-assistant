@@ -92,6 +92,8 @@
   &.me { align-items: flex-end; .who { flex-direction: row-reverse; } .bubble { background: var(--me-soft); border-color: var(--me-line); border-radius: 14px 4px 14px 14px; .tr { border-top-color: var(--me-line); } } }
   &.active .bubble { box-shadow: 0 0 0 2px var(--brand); }
   &:hover .bubble { transform: translateY(-1px); }
+  .line-speak { opacity: 0; transition: opacity 0.15s; margin-top: -4px; }
+  &:hover .line-speak, .line-speak:focus-within { opacity: 1; }
 }
 
 /* right column */

@@ -8,6 +8,8 @@ import { AiService } from '../../core/ai.service';
 import { Call, TranscriptLine } from '../../core/models';
 import { dueIn, items } from '../../data/mock-calls';
 import { Icon } from '../../shared/icon';
+import { SpeakButton } from '../../shared/speak-button';
+import { DISCLOSURE, LANG_TAGS, SpeechSegment, TtsService } from '../../core/tts.service';
 import { DuePipe, DurationPipe } from '../../shared/pipes';
 
 type Phase = 'idle' | 'ringing' | 'consent' | 'live' | 'processing' | 'done' | 'declined';
@@ -24,7 +26,7 @@ const TIME_SCALE = 0.32;
 
 @Component({
   selector: 'app-live-call',
-  imports: [Icon, RouterLink, DurationPipe, DuePipe],
+  imports: [Icon, RouterLink, DurationPipe, DuePipe, SpeakButton],
   templateUrl: './live-call.html',
   styleUrl: './live-call.scss',
 })
@@ -34,6 +36,7 @@ export class LiveCall {
   private notify = inject(NotificationService);
   protected ai = inject(AiService);
   private router = inject(Router);
+  private tts = inject(TtsService);
 
   protected scenarios = LIVE_SCENARIOS;
   protected scenario = signal<LiveScenario>(LIVE_SCENARIOS[0]);
@@ -48,6 +51,12 @@ export class LiveCall {
   protected callerLabel = computed(() =>
     this.identified() ? this.scenario().identified.name : 'Unknown caller',
   );
+  /** Recording disclosure in the caller's language (English as fallback). */
+  protected disclosure = computed<SpeechSegment[]>(() => {
+    const lang = this.scenario().language;
+    return [{ text: DISCLOSURE[lang], lang: LANG_TAGS[lang], fallback: DISCLOSURE.English }];
+  });
+
   protected liveKeywords = computed(() => {
     const s = this.scenario();
     const n = this.shown().length;
@@ -60,7 +69,10 @@ export class LiveCall {
   private cancelled = false;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.clear());
+    inject(DestroyRef).onDestroy(() => {
+      this.clear();
+      if (this.tts.isSpeaking('disclosure')) this.tts.stop();
+    });
   }
 
   protected pick(key: string) {
@@ -84,6 +96,8 @@ export class LiveCall {
 
   protected startRecording() {
     this.phase.set('live');
+    // Demo: plays on this device. In production the telephony layer injects this audio into the call.
+    if (this.settings.settings().announceRecording) void this.tts.speak('disclosure', this.disclosure(), { quiet: true });
     this.cancelled = false;
     const started = Date.now();
     this.ticker = setInterval(() => {
