@@ -1,0 +1,62 @@
+<div class="page-head">
+  <div>
+    <h1>AI assistant</h1>
+    <p>Ask anything about your conversations. Answers are grounded in your call history.</p>
+  </div>
+  <div class="row">
+    <span class="chip outline"><app-icon name="bot" [size]="13" /> {{ ai.providerName }}</span>
+    @if (msgs().length) { <button class="btn sm" (click)="clear()">New chat</button> }
+  </div>
+</div>
+
+<div class="card flush chat">
+  <div class="msgs" #scroller>
+    @if (!msgs().length) {
+      <div class="welcome">
+        <span class="orb"><img src="brand/tanla-mark.png" alt="" /></span>
+        <h2>How can I help with your calls?</h2>
+        <p class="muted">I can find commitments, summarise conversations, identify callers and surface what's pending.</p>
+        <div class="sugg">
+          @for (s of suggestions; track s) {
+            <button (click)="send(s)">{{ s }}</button>
+          }
+        </div>
+      </div>
+    }
+    @for (m of msgs(); track $index) {
+      @if (m.role === 'user') {
+        <div class="msg user"><p>{{ m.text }}</p></div>
+      } @else {
+        @let r = m.reply!;
+        <div class="msg ai">
+          <span class="bot"><app-icon name="sparkles" [size]="15" /></span>
+          <div class="body">
+            <p>{{ r.intro }}</p>
+            @if (r.bullets.length) {
+              <ul>
+                @for (b of r.bullets; track $index) {
+                  <li>
+                    <span>{{ b.text }}</span>
+                    @if (b.meta) { <small>{{ b.meta }}</small> }
+                    @if (b.callId) { <a [routerLink]="['/calls', b.callId]" class="src">Source: {{ callName(b.callId) }} →</a> }
+                  </li>
+                }
+              </ul>
+            }
+            @if (r.outro) { <p class="muted small">{{ r.outro }}</p> }
+          </div>
+        </div>
+      }
+    }
+    @if (thinking()) {
+      <div class="msg ai">
+        <span class="bot"><app-icon name="sparkles" [size]="15" /></span>
+        <div class="body typing"><i></i><i></i><i></i></div>
+      </div>
+    }
+  </div>
+  <form class="composer" (submit)="$event.preventDefault(); send()">
+    <input class="input" placeholder="Ask about your calls…" [value]="draft()" (input)="draft.set($any($event.target).value)" />
+    <button class="btn primary" type="submit" [disabled]="!draft().trim() || thinking()"><app-icon name="send" [size]="16" /></button>
+  </form>
+</div>

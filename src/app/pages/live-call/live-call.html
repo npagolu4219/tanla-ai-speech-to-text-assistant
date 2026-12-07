@@ -1,0 +1,208 @@
+<div class="page-head">
+  <div>
+    <h1>Live call</h1>
+    <p>Simulates an incoming call from an unknown number, end to end: detection → consent → recording → live transcription → AI analysis.</p>
+  </div>
+  @if (phase() !== 'idle') {
+    <button class="btn" (click)="reset()"><app-icon name="refresh" [size]="15" /> Reset</button>
+  }
+</div>
+
+<div class="live-grid">
+  <!-- Phone mock-up -->
+  <div class="phone" [class]="phase()">
+    <div class="notch"></div>
+    <div class="screen">
+      @switch (phase()) {
+        @case ('idle') {
+          <div class="ph-idle">
+            <app-icon name="phone" [size]="36" />
+            <p>Waiting for calls…</p>
+            <small>Call detection active</small>
+          </div>
+        }
+        @case ('ringing') {
+          <div class="ph-call">
+            <small class="ph-label">Incoming call</small>
+            <div class="ring-avatar"><span>?</span></div>
+            <h2>{{ scenario().phone }}</h2>
+            <p class="ph-sub">Unknown number · not in contacts</p>
+            <span class="ph-chip"><app-icon name="shield" [size]="12" /> No spam reports</span>
+            <div class="ph-btns">
+              <button class="round red" (click)="decline()" aria-label="Decline"><app-icon name="phone-off" [size]="22" /></button>
+              <button class="round green ring" (click)="accept()" aria-label="Accept"><app-icon name="phone" [size]="22" /></button>
+            </div>
+          </div>
+        }
+        @case ('declined') {
+          <div class="ph-idle">
+            <app-icon name="phone-missed" [size]="36" />
+            <p>Call declined</p>
+            <small>Nothing was recorded.</small>
+          </div>
+        }
+        @default {
+          <div class="ph-call">
+            <small class="ph-label">
+              @if (phase() === 'live') { <span class="rec"></span> REC · {{ elapsed() | duration: 'clock' }} } @else { Call ended }
+            </small>
+            <div class="ring-avatar" [class.known]="identified()"><span>{{ identified() ? callerLabel()[0] : '?' }}</span></div>
+            <h2 class="sm">{{ callerLabel() }}</h2>
+            <p class="ph-sub">{{ scenario().phone }}</p>
+            @if (phase() === 'live') {
+              <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="ph-btns">
+                <button class="round red" (click)="hangUp()" aria-label="End call"><app-icon name="phone-off" [size]="22" /></button>
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+  </div>
+
+  <!-- Right panel -->
+  <div class="panel">
+    @switch (phase()) {
+      @case ('idle') {
+        <section class="card">
+          <div class="card-head"><h3><app-icon name="mic" [size]="16" /> Choose a scenario</h3></div>
+          <div class="scen">
+            @for (s of scenarios; track s.key) {
+              <button [class.on]="scenario().key === s.key" (click)="pick(s.key)">
+                <strong>{{ s.label }}</strong>
+                <small>{{ s.phone }} · {{ s.language }}</small>
+              </button>
+            }
+          </div>
+          <div class="pipeline-preview">
+            @for (p of ['Detect call', 'Consent', 'Record', 'Transcribe', 'Identify', 'Summarise', 'Extract actions']; track p; let last = $last) {
+              <span class="chip outline">{{ p }}</span>
+              @if (!last) { <app-icon name="chevron-right" [size]="14" /> }
+            }
+          </div>
+          <button class="btn primary lg mt" (click)="ring()"><app-icon name="phone-in" [size]="18" /> Simulate incoming call</button>
+          <p class="muted small mt">
+            STT: <strong>{{ settings.settings().sttProvider }}</strong> · LLM: <strong>{{ ai.providerName }}</strong>.
+            Real recording depends on OS / telecom capabilities (e.g. Android call-recording APIs, VoIP / cloud telephony).
+          </p>
+        </section>
+      }
+      @case ('ringing') {
+        <section class="card hint">
+          <span class="ai-badge"><app-icon name="sparkles" [size]="12" /> Assistant</span>
+          <h3>Incoming call detected</h3>
+          <p class="muted">The number <strong>{{ scenario().phone }}</strong> is not in your contacts. Once you answer, the assistant will identify who it is from the conversation.</p>
+          <p class="muted small mt">Accept on the phone to continue.</p>
+        </section>
+      }
+      @case ('declined') {
+        <section class="card hint">
+          <h3>Call declined</h3>
+          <p class="muted">The missed call is not recorded. Try again to see the full flow.</p>
+          <button class="btn primary mt" (click)="ring()">Ring again</button>
+        </section>
+      }
+      @case ('consent') {
+        <section class="card consent">
+          <span class="consent-ic"><app-icon name="shield" [size]="22" /></span>
+          <h3>Record and transcribe this call?</h3>
+          <p class="muted">
+            @if (settings.settings().announceRecording) {
+              The caller will hear: <em>“This call may be recorded and transcribed by an AI assistant.”</em>
+            } @else {
+              The recording disclosure is turned off in settings. Make sure you have the caller's consent.
+            }
+          </p>
+          <ul class="muted small">
+            <li>Audio is encrypted and kept for {{ settings.settings().retentionDays }} days</li>
+            <li>Transcription language: {{ settings.settings().autoDetectLanguage ? 'auto-detect' : settings.settings().defaultLanguage }}</li>
+          </ul>
+          <div class="row mt">
+            <button class="btn primary" (click)="startRecording()"><app-icon name="record" [size]="14" /> Record & transcribe</button>
+            <button class="btn" (click)="decline()">Don't record</button>
+          </div>
+        </section>
+      }
+      @case ('live') {
+        <section class="card flush">
+          <div class="live-head">
+            <span class="rec"></span>
+            <strong>Live transcription</strong>
+            <span class="chip info"><app-icon name="globe" [size]="12" /> {{ scenario().language }} detected</span>
+            <span class="grow"></span>
+            @if (identified()) {
+              <span class="chip success fade"><app-icon name="check" [size]="12" /> Caller identified</span>
+            } @else {
+              <span class="chip warn"><span class="spinner" style="width:10px;height:10px"></span> Identifying caller…</span>
+            }
+          </div>
+          <div class="live-transcript">
+            @for (s of shown(); track $index) {
+              <div class="lt" [class.me]="s.line.speaker === 'me'">
+                <small>{{ s.line.speaker === 'me' ? 'You' : (identified() ? callerLabel().split('·')[0] : 'Caller') }} · {{ s.line.at | duration: 'clock' }}</small>
+                <p>{{ s.line.text.slice(0, s.chars) }}@if (s.chars < s.line.text.length) {<span class="caret">▍</span>}</p>
+                @if (s.line.translation && s.chars >= s.line.text.length && settings.settings().showTranslations) {
+                  <p class="tr">{{ s.line.translation }}</p>
+                }
+              </div>
+            } @empty {
+              <p class="muted small" style="padding:20px">Listening…</p>
+            }
+          </div>
+          <div class="live-foot">
+            <span class="muted small">Detected topics:</span>
+            @for (k of liveKeywords(); track k) { <span class="chip brand fade">{{ k }}</span> }
+          </div>
+        </section>
+      }
+      @case ('processing') {
+        <section class="card">
+          <div class="card-head"><h3><app-icon name="sparkles" [size]="16" /> AI is processing the call</h3></div>
+          <ol class="steps">
+            @for (s of steps(); track s.key) {
+              <li [class]="s.state">
+                <span class="st">
+                  @if (s.state === 'done') { <app-icon name="check" [size]="14" /> } @else if (s.state === 'running') { <span class="spinner"></span> }
+                </span>
+                <div>
+                  <strong>{{ s.label }}</strong>
+                  @if (s.state !== 'pending') { <small>{{ s.detail }}</small> }
+                </div>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+      @case ('done') {
+        @if (savedCall(); as c) {
+          <section class="card">
+            <div class="card-head">
+              <h3><app-icon name="sparkles" [size]="16" /> Summary ready</h3>
+              <span class="chip success"><app-icon name="check" [size]="12" /> Saved to history</span>
+            </div>
+            <p class="muted small">Caller identified as</p>
+            <p><strong>{{ c.callerName }}</strong> · {{ c.category }} · {{ (c.confidence * 100).toFixed(0) }}% confidence</p>
+            <p class="mt" style="line-height:1.6">{{ c.summary }}</p>
+            <div class="label mt">Action items</div>
+            <ul class="done-actions">
+              @for (a of c.actionItems; track a.id) {
+                @let d = a.due | due;
+                <li>
+                  <app-icon name="check-square" [size]="15" />
+                  <span class="grow">{{ a.text }}</span>
+                  <span class="small" [class]="'tone-' + d.tone">{{ d.label }}</span>
+                </li>
+              }
+            </ul>
+            <div class="row mt">
+              <button class="btn primary" (click)="open()">Open recording & transcript</button>
+              <button class="btn" (click)="ring()">Simulate another</button>
+              <a class="btn ghost" routerLink="/actions">Action items</a>
+            </div>
+          </section>
+        }
+      }
+    }
+  </div>
+</div>

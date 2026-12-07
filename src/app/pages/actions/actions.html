@@ -1,0 +1,54 @@
+<div class="page-head">
+  <div>
+    <h1>Action items & reminders</h1>
+    <p>Tasks, commitments, follow-ups and deadlines the AI extracted from your calls.</p>
+  </div>
+</div>
+
+<div class="row wrap" style="margin-bottom:16px">
+  <div class="seg">
+    <button [class.on]="view() === 'open'" (click)="view.set('open')">All open · {{ counts().open }}</button>
+    <button [class.on]="view() === 'mine'" (click)="view.set('mine')">I owe · {{ counts().mine }}</button>
+    <button [class.on]="view() === 'theirs'" (click)="view.set('theirs')">Others owe me · {{ counts().theirs }}</button>
+    <button [class.on]="view() === 'done'" (click)="view.set('done')">Done · {{ counts().done }}</button>
+  </div>
+  <select class="input" style="width:auto" (change)="type.set($any($event.target).value)">
+    <option value="all">All types</option>
+    <option value="commitment">Commitments</option>
+    <option value="deadline">Deadlines</option>
+    <option value="task">Tasks</option>
+    <option value="follow-up">Follow-ups</option>
+  </select>
+</div>
+
+@for (g of groups(); track g.key) {
+  <section class="card flush group">
+    <div class="g-head" [class]="g.key">{{ g.label }} <span>{{ g.items.length }}</span></div>
+    @for (a of g.items; track a.id) {
+      @let d = a.due | due;
+      <div class="item" [class.done]="a.done">
+        <input type="checkbox" [checked]="a.done" (change)="complete(a)" />
+        <div class="grow">
+          <div class="t">{{ a.text }}</div>
+          <div class="m">
+            <span class="chip" [class]="a.priority">{{ a.priority }}</span>
+            <span class="chip outline">{{ a.type }}</span>
+            @if (a.owner === 'caller') { <span class="chip info">Caller owes</span> }
+            <a [routerLink]="['/calls', a.callId]"><app-icon name="phone" [size]="12" /> {{ a.call.callerName }}</a>
+          </div>
+        </div>
+        @if (a.done) { <span class="due tone-none">Completed</span> } @else { <span class="due" [class]="'tone-' + d.tone">{{ d.label }}</span> }
+        @if (a.due && !a.done) {
+          <button class="icon-btn xs" [class.on]="a.reminder" (click)="store.toggleReminder(a.callId, a.id)" [title]="a.reminder ? 'Reminder on' : 'Reminder off'">
+            <app-icon name="bell" [size]="14" />
+          </button>
+        }
+      </div>
+    }
+  </section>
+} @empty {
+  <div class="card empty">
+    <app-icon name="check-square" [size]="30" />
+    <p class="mt">Nothing here. 🎉</p>
+  </div>
+}

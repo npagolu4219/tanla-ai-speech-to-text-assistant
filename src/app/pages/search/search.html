@@ -1,0 +1,59 @@
+<div class="page-head">
+  <div>
+    <h1>Smart search</h1>
+    <p>Search every transcript, summary and action item — with keywords or plain language, in any language.</p>
+  </div>
+</div>
+
+<form class="big-search" (submit)="$event.preventDefault(); submit(box.value)">
+  <app-icon name="sparkles" [size]="20" />
+  <input #box [value]="query()" placeholder="e.g. “what did the bank ask me to send?”" autofocus />
+  <div class="seg">
+    <button type="button" [class.on]="mode() === 'natural'" (click)="mode.set('natural')">Natural language</button>
+    <button type="button" [class.on]="mode() === 'keyword'" (click)="mode.set('keyword')">Keyword</button>
+  </div>
+  <button class="btn primary" type="submit">Search</button>
+</form>
+
+@if (!query()) {
+  <div class="examples">
+    <span class="muted small">Try:</span>
+    @for (e of examples; track e) {
+      <button class="chip outline ex" (click)="submit(e)">{{ e }}</button>
+    }
+  </div>
+} @else {
+  <div class="interp">
+    <span class="ai-badge"><app-icon name="sparkles" [size]="12" /> Understood as</span>
+    @for (i of result().interpretation; track i) { <span class="chip brand">{{ i }}</span> }
+    <span class="grow"></span>
+    <span class="muted small">{{ result().hits.length }} result(s)</span>
+  </div>
+
+  <div class="results">
+    @for (h of result().hits; track h.call.id) {
+      <a class="card result" [routerLink]="['/calls', h.call.id]">
+        <div class="row">
+          <span class="avatar sm" [class]="avatarClass(h.call)">{{ h.call.callerName | initials: h.call.known }}</span>
+          <div class="grow">
+            <strong>{{ h.call.callerName }}</strong>
+            <div class="muted small">{{ h.call.phone }} · {{ h.call.startedAt | when }} · {{ h.call.language }}</div>
+          </div>
+          @if (!h.call.known) { <span class="chip warn">Unknown</span> }
+          <span class="chip" [class]="h.call.insights.sentiment">{{ h.call.insights.sentiment }}</span>
+        </div>
+        @for (s of h.snippets; track $index) {
+          <div class="snip">
+            <span class="src">{{ s.source }}</span>
+            <p>@for (seg of s.segments; track $index) {@if (seg.m) {<mark>{{ seg.t }}</mark>} @else {<span>{{ seg.t }}</span>}}</p>
+          </div>
+        }
+      </a>
+    } @empty {
+      <div class="card empty">
+        <app-icon name="search" [size]="28" />
+        <p class="mt">No calls matched. Try different words or switch to natural-language mode.</p>
+      </div>
+    }
+  </div>
+}

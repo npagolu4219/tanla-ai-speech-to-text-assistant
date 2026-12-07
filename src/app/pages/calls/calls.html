@@ -1,0 +1,42 @@
+<div class="page-head">
+  <div>
+    <h1>Call history</h1>
+    <p>Every recorded conversation with its transcript, summary and extracted actions.</p>
+  </div>
+</div>
+
+<div class="filters">
+  <div class="filter-q">
+    <app-icon name="search" [size]="16" />
+    <input class="input" placeholder="Filter by name, number or topic" [value]="q()" (input)="q.set($any($event.target).value)" />
+  </div>
+  <div class="seg">
+    @for (d of ['all', 'incoming', 'outgoing', 'missed']; track d) {
+      <button [class.on]="dir() === d" (click)="dir.set($any(d))">{{ d === 'all' ? 'All' : d[0].toUpperCase() + d.slice(1) }}</button>
+    }
+  </div>
+  <div class="seg">
+    @for (w of ['all', 'known', 'unknown']; track w) {
+      <button [class.on]="who() === w" (click)="who.set($any(w))">{{ w === 'all' ? 'Everyone' : w === 'known' ? 'Contacts' : 'Unknown' }}</button>
+    }
+  </div>
+  <select class="input" (change)="setLang($any($event.target).value)">
+    <option value="all">All languages</option>
+    @for (l of langs(); track l) {
+      <option [value]="l">{{ l }}</option>
+    }
+  </select>
+  <button class="btn" [class.primary]="starred()" (click)="starred.set(!starred())"><app-icon name="star" [size]="15" /> Starred</button>
+</div>
+
+<div class="card flush">
+  @for (g of groups(); track g.label) {
+    <div class="day">{{ g.label }}</div>
+    @for (c of g.calls; track c.id) {
+      <app-call-row [call]="c" />
+    }
+  } @empty {
+    <div class="empty">No calls match these filters.</div>
+  }
+</div>
+<p class="muted small mt">{{ filtered().length }} call(s)</p>

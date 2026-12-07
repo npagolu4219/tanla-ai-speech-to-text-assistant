@@ -1,0 +1,113 @@
+<div class="page-head">
+  <div>
+    <h1>{{ greeting }}, Nagarjuna</h1>
+    <p>Here's what happened on your calls, and what you committed to.</p>
+  </div>
+  <div class="row">
+    <a routerLink="/assistant" class="btn"><app-icon name="sparkles" [size]="16" style="color:var(--brand)" /> Ask AI</a>
+    <a routerLink="/live" class="btn primary"><app-icon name="mic" [size]="16" /> Simulate a call</a>
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="card kpi">
+    <span class="kpi-ic" style="--c:#0a0a0a"><app-icon name="phone" /></span>
+    <div><strong>{{ stats().total }}</strong><small>Calls captured</small></div>
+    <span class="kpi-foot">{{ stats().today }} today</span>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-ic" style="--c:#f59e0b"><app-icon name="user-q" /></span>
+    <div><strong>{{ stats().unknown }}</strong><small>Unknown callers</small></div>
+    <span class="kpi-foot">AI-identified from context</span>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-ic" style="--c:#2b59ff"><app-icon name="file" /></span>
+    <div><strong>{{ stats().recorded }}</strong><small>Transcribed</small></div>
+    <span class="kpi-foot">{{ stats().talkTimeSec | duration }} talk time</span>
+  </div>
+  <div class="card kpi">
+    <span class="kpi-ic" style="--c:#dc2626"><app-icon name="check-square" /></span>
+    <div><strong>{{ stats().openActions }}</strong><small>Open action items</small></div>
+    <span class="kpi-foot" [class.tone-overdue]="stats().overdue">{{ stats().overdue }} overdue</span>
+  </div>
+</div>
+
+<div class="dash-grid">
+  <section class="card flush recent">
+    <div class="card-head pad">
+      <h3><app-icon name="clock" [size]="16" /> Recent calls</h3>
+      <a routerLink="/calls">View all →</a>
+    </div>
+    @for (c of recent(); track c.id) {
+      <app-call-row [call]="c" />
+    }
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h3><app-icon name="bell" [size]="16" /> Upcoming from your calls</h3>
+      <a routerLink="/actions">All →</a>
+    </div>
+    <ul class="todo">
+      @for (a of upcoming(); track a.id) {
+        @let d = a.due | due;
+        <li>
+          <button class="check" (click)="store.toggleDone(a.callId, a.id)" aria-label="Mark done"></button>
+          <a [routerLink]="['/calls', a.callId]" class="grow">
+            <span class="t">{{ a.text }}</span>
+            <span class="m"><span [class]="'tone-' + d.tone">{{ d.label }}</span> · {{ a.call.callerName }}</span>
+          </a>
+          <span class="chip" [class]="a.priority">{{ a.priority }}</span>
+        </li>
+      } @empty {
+        <li class="muted">All caught up.</li>
+      }
+    </ul>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h3><app-icon name="user-q" [size]="16" /> Unknown callers, identified</h3></div>
+    @for (c of unknownCalls(); track c.id) {
+      <a class="ident" [routerLink]="['/calls', c.id]">
+        <span class="num">{{ c.phone }}</span>
+        <app-icon name="chevron-right" [size]="14" />
+        <span class="grow">
+          <strong>{{ c.callerName }}</strong>
+          <small>{{ c.category }} · {{ c.identifiedBy }}</small>
+        </span>
+        <span class="conf" [style.--p]="c.confidence">{{ (c.confidence * 100).toFixed(0) }}%</span>
+      </a>
+    }
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h3><app-icon name="sparkles" [size]="16" /> Conversation insights</h3></div>
+    <div class="label">Sentiment</div>
+    <div class="sent-bar">
+      @for (s of sentimentMix(); track s.key) {
+        <span [class]="s.key" [style.flex]="s.pct || 0.0001" [title]="s.label + ' ' + s.pct + '%'"></span>
+      }
+    </div>
+    <div class="sent-legend">
+      @for (s of sentimentMix(); track s.key) {
+        <span><i [class]="s.key"></i>{{ s.label }} {{ s.pct }}%</span>
+      }
+    </div>
+
+    <div class="label mt">Languages</div>
+    @for (l of stats().languages; track l[0]) {
+      <div class="lang">
+        <span>{{ l[0] }}</span>
+        <span class="bar"><span [style.width.%]="(l[1] / langMax()) * 100"></span></span>
+        <span class="muted small">{{ l[1] }}</span>
+      </div>
+    }
+
+    <div class="label mt">Top topics</div>
+    <div class="row wrap" style="gap:6px">
+      @for (t of topics(); track t[0]) {
+        <a class="chip outline topic" [routerLink]="['/search']" [queryParams]="{ q: t[0] }">{{ t[0] }}</a>
+      }
+    </div>
+  </section>
+</div>

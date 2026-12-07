@@ -1,0 +1,203 @@
+@if (call(); as c) {
+  <a routerLink="/calls" class="back"><app-icon name="chevron-left" [size]="16" /> Call history</a>
+
+  <!-- Header -->
+  <section class="card head">
+    <span class="avatar lg" [class]="avClass()">{{ c.callerName | initials: c.known }}</span>
+    <div class="grow">
+      <div class="row wrap" style="gap:8px">
+        <h1>{{ c.callerName }}</h1>
+        @if (c.known) { <span class="chip success">Saved contact</span> } @else { <span class="chip warn">Unknown number</span> }
+        <span class="chip">{{ c.category }}</span>
+      </div>
+      <div class="meta">
+        <span><app-icon [name]="c.direction === 'incoming' ? 'phone-in' : c.direction === 'outgoing' ? 'phone-out' : 'phone-missed'" [size]="14" /> {{ c.direction }}</span>
+        <span>{{ c.phone }}</span>
+        <span><app-icon name="clock" [size]="14" /> {{ c.startedAt | when }}</span>
+        @if (c.recorded) {
+          <span>{{ c.durationSec | duration }}</span>
+          <span><app-icon name="globe" [size]="14" /> {{ c.language }}</span>
+          <span class="ok"><app-icon name="shield" [size]="14" /> Recorded with consent</span>
+        }
+      </div>
+    </div>
+    <div class="row">
+      <button class="icon-btn" [class.on]="c.starred" (click)="store.toggleStar(c.id)" title="Star"><app-icon name="star" /></button>
+      <button class="icon-btn" (click)="copySummary()" title="Copy summary"><app-icon name="copy" /></button>
+      <button class="icon-btn" (click)="remove()" title="Delete"><app-icon name="trash" /></button>
+    </div>
+  </section>
+
+  @if (!c.recorded) {
+    <section class="card mt">
+      <div class="empty">
+        <app-icon name="phone-missed" [size]="32" />
+        <h3 style="margin-top:10px">Missed call — no recording</h3>
+        <p class="muted">{{ c.summary }}</p>
+        <a class="btn primary mt" [href]="'tel:' + c.phone"><app-icon name="phone" [size]="16" /> Call back</a>
+      </div>
+    </section>
+  } @else {
+    <div class="layout">
+      <!-- LEFT: player + transcript -->
+      <div class="stack">
+        <section class="card player">
+          <button class="play" (click)="toggle()" [attr.aria-label]="playing() ? 'Pause' : 'Play'">
+            <app-icon [name]="playing() ? 'pause' : 'play'" [size]="18" />
+          </button>
+          <div class="grow">
+            <div class="wave" (click)="seekFromBar($event)">
+              @for (b of bars(); track $index) {
+                <span [class]="b.speaker" [class.past]="b.t <= pos()" [style.height.%]="b.h"></span>
+              }
+            </div>
+            <div class="row small muted" style="justify-content:space-between;margin-top:6px">
+              <span>{{ pos() | duration: 'clock' }}</span>
+              <span class="row" style="gap:12px">
+                <span class="legend"><i class="caller"></i>Caller</span>
+                <span class="legend"><i class="me"></i>You</span>
+              </span>
+              <span>{{ c.durationSec | duration: 'clock' }}</span>
+            </div>
+          </div>
+          <button class="btn sm" (click)="cycleSpeed()">{{ speed() }}×</button>
+        </section>
+
+        <section class="card flush">
+          <div class="t-head">
+            <h3><app-icon name="file" [size]="16" /> Transcript</h3>
+            <span class="ai-badge"><app-icon name="sparkles" [size]="12" /> Speaker-separated</span>
+            <span class="grow"></span>
+            @if (hasTranslations()) {
+              <label class="row small" style="gap:8px;cursor:pointer">
+                <app-icon name="translate" [size]="15" /> English translation
+                <span class="switch"><input type="checkbox" [checked]="showTranslation()" (change)="showTranslation.set(!showTranslation())" /><span></span></span>
+              </label>
+            }
+            <input class="input t-search" placeholder="Find in transcript" [value]="tq()" (input)="tq.set($any($event.target).value)" />
+          </div>
+          <div class="transcript">
+            @for (l of c.transcript; track $index) {
+              @if (matches(l.text, l.translation)) {
+                <div class="line" [id]="'line-' + $index" [class.me]="l.speaker === 'me'" [class.active]="$index === activeIdx()" (click)="seek(l.at)">
+                  <div class="who">
+                    <strong>{{ l.speaker === 'me' ? 'You' : (c.callerName.split('·')[0]) }}</strong>
+                    <span>{{ l.at | duration: 'clock' }}</span>
+                  </div>
+                  <div class="bubble">
+                    <p>@for (s of hl(l.text); track $index) {@if (s.m) {<mark>{{ s.t }}</mark>} @else {<span>{{ s.t }}</span>}}</p>
+                    @if (l.translation && showTranslation()) {
+                      <p class="tr">@for (s of hl(l.translation); track $index) {@if (s.m) {<mark>{{ s.t }}</mark>} @else {<span>{{ s.t }}</span>}}</p>
+                    }
+                  </div>
+                </div>
+              }
+            }
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT: AI panels -->
+      <div class="stack">
+        <section class="card summary">
+          <div class="card-head">
+            <h3><app-icon name="sparkles" [size]="16" /> AI summary</h3>
+            <span class="ai-badge">{{ c.insights.intent }}</span>
+          </div>
+          <p>{{ c.summary }}</p>
+          @if (c.insights.keyPoints.length) {
+            <ul class="kp">
+              @for (k of c.insights.keyPoints; track k) { <li>{{ k }}</li> }
+            </ul>
+          }
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3><app-icon name="check-square" [size]="16" /> Action items</h3>
+            <span class="muted small">{{ c.actionItems.length }} extracted</span>
+          </div>
+          <ul class="actions">
+            @for (a of c.actionItems; track a.id) {
+              @let d = a.due | due;
+              <li [class.done]="a.done">
+                <input type="checkbox" [checked]="a.done" (change)="store.toggleDone(c.id, a.id)" />
+                <div class="grow">
+                  <div class="t">{{ a.text }}</div>
+                  <div class="m">
+                    <span class="chip" [class]="a.priority">{{ a.priority }}</span>
+                    <span class="chip outline">{{ a.type }}</span>
+                    @if (a.owner === 'caller') { <span class="chip info">Caller owes</span> }
+                    @if (a.done) { <span class="tone-none">Completed</span> } @else { <span [class]="'tone-' + d.tone">{{ d.label }}</span> }
+                  </div>
+                </div>
+                @if (a.due) {
+                  <button class="icon-btn xs" [class.on]="a.reminder" (click)="toggleReminder(a.id, a.reminder)" [title]="a.reminder ? 'Reminder on' : 'Set reminder'">
+                    <app-icon name="bell" [size]="14" />
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+          <form class="add" (submit)="$event.preventDefault(); addAction()">
+            <input class="input" placeholder="Add an action item…" [value]="newAction()" (input)="newAction.set($any($event.target).value)" />
+            <input class="input due" type="datetime-local" [value]="newDue()" (input)="newDue.set($any($event.target).value)" />
+            <button class="btn" type="submit"><app-icon name="plus" [size]="15" /></button>
+          </form>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3><app-icon name="wave" [size]="16" /> Insights</h3></div>
+          <div class="label">Sentiment</div>
+          <div class="gauge"><span [style.left.%]="sentimentPct()"></span></div>
+          <div class="row small muted" style="justify-content:space-between">
+            <span>Negative</span>
+            <span class="chip" [class]="c.insights.sentiment">{{ c.insights.sentiment }} ({{ c.insights.sentimentScore.toFixed(2) }})</span>
+            <span>Positive</span>
+          </div>
+
+          <div class="label mt">Topics</div>
+          <div class="row wrap" style="gap:6px">
+            @for (t of c.insights.topics; track t) { <a class="chip brand" routerLink="/search" [queryParams]="{ q: t }" style="text-decoration:none">{{ t }}</a> }
+          </div>
+
+          @if (c.insights.entities.length) {
+            <div class="label mt">Extracted entities</div>
+            <dl class="entities">
+              @for (e of c.insights.entities; track $index) {
+                <dt>{{ e.label }}</dt><dd>{{ e.value }}</dd>
+              }
+            </dl>
+          }
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3><app-icon name="user-q" [size]="16" /> Caller identification</h3></div>
+          <dl class="entities">
+            <dt>Number</dt><dd>{{ c.phone }}</dd>
+            <dt>Identified as</dt><dd>{{ c.callerName }}</dd>
+            <dt>Category</dt><dd>{{ c.category }}</dd>
+            <dt>Method</dt><dd>{{ c.identifiedBy }}</dd>
+            <dt>Confidence</dt>
+            <dd><span class="conf"><span [style.width.%]="c.confidence * 100"></span></span> {{ (c.confidence * 100).toFixed(0) }}%</dd>
+          </dl>
+          @if (!c.known) {
+            <div class="row mt">
+              @if (c.category === 'Telemarketing' || c.category === 'Suspected Spam') {
+                <button class="btn danger sm" (click)="flagReport()"><app-icon name="shield" [size]="14" /> Block & report</button>
+              } @else {
+                <button class="btn sm" (click)="notify.show({ title: 'Saved to contacts', body: c.callerName, kind: 'success' })"><app-icon name="user" [size]="14" /> Save contact</button>
+              }
+            </div>
+          }
+        </section>
+      </div>
+    </div>
+  }
+} @else {
+  <div class="card empty">
+    <h3>Call not found</h3>
+    <p class="muted">It may have been deleted.</p>
+    <a routerLink="/calls" class="btn mt">Back to call history</a>
+  </div>
+}

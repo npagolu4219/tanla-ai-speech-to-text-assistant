@@ -1,0 +1,97 @@
+@let st = s.settings();
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p>Recording, consent, languages and AI configuration.</p>
+  </div>
+</div>
+
+<div class="grid2">
+  <section class="card">
+    <div class="card-head"><h3><app-icon name="record" [size]="14" /> Recording & consent</h3></div>
+    <label class="opt">
+      <div class="grow"><strong>Automatically record calls</strong><small>Where the OS and telecom network allow it</small></div>
+      <span class="switch"><input type="checkbox" [checked]="st.autoRecord" (change)="toggle('autoRecord')" /><span></span></span>
+    </label>
+    <label class="opt">
+      <div class="grow"><strong>Only record unknown numbers</strong><small>Skip saved contacts</small></div>
+      <span class="switch"><input type="checkbox" [checked]="st.recordUnknownOnly" (change)="toggle('recordUnknownOnly')" /><span></span></span>
+    </label>
+    <label class="opt">
+      <div class="grow"><strong>Announce recording to caller</strong><small>Plays a short consent disclosure at the start of the call</small></div>
+      <span class="switch"><input type="checkbox" [checked]="st.announceRecording" (change)="toggle('announceRecording')" /><span></span></span>
+    </label>
+    <div class="opt">
+      <div class="grow"><strong>Keep recordings for</strong><small>Audio and transcripts are deleted after this period</small></div>
+      <select class="input" (change)="set('retentionDays', +$any($event.target).value)">
+        @for (d of [30, 90, 180, 365]; track d) { <option [value]="d" [selected]="st.retentionDays === d">{{ d }} days</option> }
+      </select>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h3><app-icon name="globe" [size]="16" /> Languages & transcription</h3></div>
+    <label class="opt">
+      <div class="grow"><strong>Auto-detect spoken language</strong><small>Handles code-mixed speech, e.g. Telugu + English</small></div>
+      <span class="switch"><input type="checkbox" [checked]="st.autoDetectLanguage" (change)="toggle('autoDetectLanguage')" /><span></span></span>
+    </label>
+    <div class="opt">
+      <div class="grow"><strong>Default language</strong><small>Used when auto-detect is off</small></div>
+      <div class="langs">
+        @for (l of languages; track l) {
+          <button class="chip" [class.brand]="st.defaultLanguage === l" [class.outline]="st.defaultLanguage !== l" style="cursor:pointer;font:inherit;font-size:12px" (click)="set('defaultLanguage', l)">{{ l }}</button>
+        }
+      </div>
+    </div>
+    <label class="opt">
+      <div class="grow"><strong>Show English translations</strong><small>Under Telugu, Hindi and other regional-language lines</small></div>
+      <span class="switch"><input type="checkbox" [checked]="st.showTranslations" (change)="toggle('showTranslations')" /><span></span></span>
+    </label>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h3><app-icon name="sparkles" [size]="16" /> AI providers</h3></div>
+    <div class="opt">
+      <div class="grow"><strong>Speech-to-text</strong><small>Streaming STT with speaker diarization</small></div>
+      <select class="input" (change)="set('sttProvider', $any($event.target).value)">
+        @for (o of stt; track o.v) { <option [value]="o.v" [selected]="st.sttProvider === o.v">{{ o.l }}</option> }
+      </select>
+    </div>
+    <div class="opt">
+      <div class="grow"><strong>Language model</strong><small>Summaries, insights, action items, Q&amp;A</small></div>
+      <select class="input" (change)="set('llmProvider', $any($event.target).value)">
+        @for (o of llm; track o.v) { <option [value]="o.v" [selected]="st.llmProvider === o.v">{{ o.l }}</option> }
+      </select>
+    </div>
+    <p class="note mt">
+      Demo mode: every AI response comes from local dummy data (<code>MockAiProvider</code>).
+      To go live, implement <code>AiProvider</code> against your backend and register it in <code>app.config.ts</code>.
+      API keys should stay on the server, never in the Angular app.
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h3><app-icon name="bell" [size]="16" /> Notifications & reminders</h3></div>
+    <div class="opt">
+      <div class="grow"><strong>Remind me before a due item</strong><small>Applies to action items extracted from calls</small></div>
+      <select class="input" (change)="set('reminderLeadMinutes', +$any($event.target).value)">
+        @for (m of [15, 30, 60, 180, 1440]; track m) {
+          <option [value]="m" [selected]="st.reminderLeadMinutes === m">{{ m < 60 ? m + ' min' : m === 1440 ? '1 day' : m / 60 + ' h' }}</option>
+        }
+      </select>
+    </div>
+    <label class="opt">
+      <div class="grow"><strong>Browser notifications</strong><small>Also show reminders outside this tab</small></div>
+      <span class="switch"><input type="checkbox" [checked]="st.browserNotifications" (change)="toggleBrowser()" /><span></span></span>
+    </label>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h3><app-icon name="lock" [size]="16" /> Data</h3></div>
+    <p class="muted small">All demo data is stored in this browser's localStorage. Nothing is sent to a server.</p>
+    <div class="row mt">
+      <button class="btn" (click)="resetData()"><app-icon name="refresh" [size]="15" /> Restore demo data</button>
+      <button class="btn ghost" (click)="s.reset()">Reset settings</button>
+    </div>
+  </section>
+</div>

@@ -1,0 +1,100 @@
+<div class="shell" [class.nav-open]="navOpen()">
+  <aside class="sidebar">
+    <a routerLink="/dashboard" class="brand" (click)="navOpen.set(false)">
+      <img class="logo" src="brand/tanla-logo.png" alt="Tanla" />
+      <span class="product">
+        <strong>Call Assistant</strong>
+        <small>AI conversation intelligence</small>
+      </span>
+    </a>
+
+    <nav>
+      @for (item of nav; track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="active" (click)="navOpen.set(false)">
+          <app-icon [name]="item.icon" />
+          <span>{{ item.label }}</span>
+          @if (item.path === '/actions' && store.stats().openActions) {
+            <span class="count">{{ store.stats().openActions }}</span>
+          }
+        </a>
+      }
+    </nav>
+
+    <a routerLink="/live" class="live-cta" (click)="navOpen.set(false)">
+      <span class="pulse"></span>
+      Simulate incoming call
+    </a>
+
+    <div class="sidebar-foot">
+      <app-icon name="lock" [size]="14" />
+      <span>Demo mode · dummy data stored locally</span>
+    </div>
+  </aside>
+
+  <div class="scrim" (click)="navOpen.set(false)"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu" (click)="navOpen.set(!navOpen())" aria-label="Menu"><app-icon name="menu" /></button>
+      <form class="global-search" (submit)="$event.preventDefault(); quickSearch(q.value); q.value = ''">
+        <app-icon name="search" [size]="16" />
+        <input #q placeholder="Search calls — try “what did the bank say about documents?”" />
+        <kbd>↵</kbd>
+      </form>
+
+      <div class="top-actions">
+        <div class="bell-wrap">
+          <button class="icon-btn" (click)="bellOpen.set(!bellOpen())" aria-label="Reminders">
+            <app-icon name="bell" />
+            @if (notifications.dueReminders().length) {
+              <span class="dot">{{ notifications.dueReminders().length }}</span>
+            }
+          </button>
+          @if (bellOpen()) {
+            <div class="bell-panel" (click)="bellOpen.set(false)">
+              <div class="bell-head">Upcoming reminders</div>
+              @for (a of notifications.dueReminders(); track a.id) {
+                @let d = a.due | due;
+                <a class="bell-item" [routerLink]="['/calls', a.callId]">
+                  <span class="due-dot" [class]="d.tone"></span>
+                  <span>
+                    <strong>{{ a.text }}</strong>
+                    <small>{{ d.label }} · {{ a.call.callerName }}</small>
+                  </span>
+                </a>
+              } @empty {
+                <div class="bell-empty">No reminders in the next 24 hours.</div>
+              }
+              <a routerLink="/actions" class="bell-all">View all action items →</a>
+            </div>
+          }
+        </div>
+        <div class="me">
+          <span class="avatar sm">NP</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<div class="toasts">
+  @for (t of notifications.toasts(); track t.id) {
+    <div class="toast" [class]="t.kind">
+      <app-icon [name]="t.kind === 'reminder' ? 'bell' : t.kind === 'success' ? 'check' : 'sparkles'" />
+      <div>
+        <strong>{{ t.title }}</strong>
+        @if (t.body) {
+          <p>{{ t.body }}</p>
+        }
+        @if (t.link) {
+          <a [routerLink]="t.link" (click)="notifications.dismiss(t.id)">Open call →</a>
+        }
+      </div>
+      <button class="icon-btn xs" (click)="notifications.dismiss(t.id)" aria-label="Dismiss"><app-icon name="x" [size]="14" /></button>
+    </div>
+  }
+</div>
