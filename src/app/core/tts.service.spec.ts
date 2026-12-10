@@ -13,10 +13,9 @@ class FakeUtterance {
   constructor(public text: string) {}
 }
 
-const voices = [
-  { voiceURI: 'en-in', name: 'English (India)', lang: 'en-IN', localService: true },
-  { voiceURI: 'hi-in', name: 'Hindi', lang: 'hi-IN', localService: true },
-];
+const EN = { voiceURI: 'en-in', name: 'English (India)', lang: 'en-IN', localService: true };
+const ID = { voiceURI: 'id-id', name: 'Bahasa Indonesia', lang: 'id-ID', localService: true };
+let voices = [EN, ID];
 
 describe('TtsService (browser voices)', () => {
   let spoken: FakeUtterance[];
@@ -24,6 +23,7 @@ describe('TtsService (browser voices)', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    voices = [EN, ID];
     spoken = [];
     synth = {
       getVoices: () => voices,
@@ -43,28 +43,30 @@ describe('TtsService (browser voices)', () => {
   it('speaks in the requested language with the matching voice and rate', async () => {
     TestBed.inject(SettingsStore).patch({ ttsRate: 1.25 });
     const tts = TestBed.inject(TtsService);
-    expect(tts.voicesFor('hi-IN').map((v) => v.id)).toEqual(['hi-in']);
+    expect(tts.voicesFor('id-ID').map((v) => v.id)).toEqual(['id-id']);
 
-    const ok = await tts.speak('x', [{ text: 'नमस्ते सर।', lang: 'hi-IN' }]);
+    const ok = await tts.speak('x', [{ text: 'Selamat pagi, apa kabar?', lang: 'id-ID' }]);
     expect(ok).toBe(true);
     expect(spoken).toHaveLength(1);
-    expect(spoken[0].lang).toBe('hi-IN');
+    expect(spoken[0].lang).toBe('id-ID');
     expect(spoken[0].rate).toBe(1.25);
-    expect((spoken[0].voice as { voiceURI: string }).voiceURI).toBe('hi-in');
+    expect((spoken[0].voice as { voiceURI: string }).voiceURI).toBe('id-id');
     expect(tts.speakingId()).toBeNull();
   });
 
-  it('reads the English translation when no voice exists for the language', async () => {
+  it('reads the English translation when no Bahasa voice is installed', async () => {
+    voices = [EN];
     const tts = TestBed.inject(TtsService);
     const toast = vi.spyOn(TestBed.inject(NotificationService), 'show');
-    await tts.speak('x', [{ text: 'నమస్కారం', lang: 'te-IN', fallback: 'Hello' }]);
-    expect(spoken.map((u) => [u.text, u.lang])).toEqual([['Hello', 'en-IN']]);
-    expect(toast.mock.calls[0][0].title).toContain('Telugu');
+    await tts.speak('x', [{ text: 'Selamat pagi', lang: 'id-ID', fallback: 'Good morning' }]);
+    expect(spoken.map((u) => [u.text, u.lang])).toEqual([['Good morning', 'en-IN']]);
+    expect(toast.mock.calls[0][0].title).toContain('Bahasa');
   });
 
   it('skips text it cannot speak and reports it', async () => {
+    voices = [EN];
     const tts = TestBed.inject(TtsService);
-    const ok = await tts.speak('x', [{ text: 'வணக்கம்', lang: 'ta-IN' }]);
+    const ok = await tts.speak('x', [{ text: 'Selamat pagi', lang: 'id-ID' }]);
     expect(ok).toBe(false);
     expect(spoken).toHaveLength(0);
   });
@@ -106,11 +108,11 @@ describe('TtsService without speech support', () => {
 });
 
 describe('chunkText', () => {
-  it('splits long text at sentence boundaries, including the Devanagari danda', () => {
-    const s = 'First sentence here. '.repeat(12) + 'नमस्ते सर। आपका पार्सल आया है।';
+  it('splits long text at sentence boundaries', () => {
+    const s = 'First sentence here. '.repeat(12) + 'Selamat pagi. Paket Anda sudah tiba!';
     const parts = chunkText(s, 100);
     expect(parts.length).toBeGreaterThan(2);
     expect(parts.every((p) => p.length <= 100)).toBe(true);
-    expect(parts.join(' ')).toContain('आपका पार्सल आया है।');
+    expect(parts.at(-1)).toContain('Paket Anda sudah tiba!');
   });
 });

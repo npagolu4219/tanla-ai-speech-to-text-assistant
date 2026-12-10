@@ -1,11 +1,12 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Call } from '../core/models';
+import { Call, trustOf } from '../core/models';
 import { Icon } from './icon';
 import { DurationPipe, InitialsPipe, WhenPipe } from './pipes';
 
 export function avatarClass(c: Call): string {
-  if (c.category === 'Telemarketing' || c.category === 'Suspected Spam') return 'spam';
+  const t = trustOf(c);
+  if (t === 'spam' || t === 'scam') return 'spam';
   return c.known ? '' : 'unknown';
 }
 
@@ -20,7 +21,12 @@ export function avatarClass(c: Call): string {
       <div class="grow">
         <div class="row" style="gap:8px">
           <span class="name">{{ c.callerName }}</span>
-          @if (!c.known) { <span class="chip warn">Unknown</span> }
+          @switch (trust()) {
+            @case ('scam') { <span class="trust t-scam">Scam</span> }
+            @case ('spam') { <span class="trust t-spam">Spam</span> }
+            @case ('verified') { @if (c.businessId) { <span class="trust t-verified">Verified business</span> } }
+            @default { <span class="chip warn">Unknown</span> }
+          }
           @if (c.starred) { <app-icon name="star" [size]="14" style="color:#f59e0b" /> }
         </div>
         <div class="sub">
@@ -48,6 +54,7 @@ export class CallRow {
   readonly call = input.required<Call>();
   readonly showSummary = input(true);
   protected avClass = computed(() => avatarClass(this.call()));
+  protected trust = computed(() => trustOf(this.call()));
   protected dirIcon = computed(() =>
     ({ incoming: 'phone-in', outgoing: 'phone-out', missed: 'phone-missed' })[this.call().direction],
   );

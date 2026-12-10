@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Call, Direction, Language, Sentiment } from './models';
+import { Call, Direction, LANGUAGES, Language, Sentiment } from './models';
 
 export interface Segment {
   t: string;
@@ -46,7 +46,7 @@ const SYNONYMS: Record<string, string[]> = {
   appointment: ['clinic', 'doctor', 'reschedule', 'slot'],
   doctor: ['clinic', 'appointment', 'blood', 'health'],
   health: ['clinic', 'medicine', 'bp', 'doctor'],
-  medicine: ['మందులు', 'bp', 'medicines'],
+  medicine: ['bp', 'medicines'],
   loan: ['bank', 'emi', 'interest', 'home loan'],
   bank: ['loan', 'city bank'],
   house: ['apartment', '3bhk', 'flat', 'site visit', 'realty'],
@@ -54,7 +54,8 @@ const SYNONYMS: Record<string, string[]> = {
   property: ['apartment', 'realty', 'flat', '3bhk'],
   job: ['interview', 'role', 'hr', 'resume'],
   delivery: ['parcel', 'courier', 'otp', 'quickship'],
-  parcel: ['delivery', 'courier', 'पार्सल'],
+  parcel: ['delivery', 'courier', 'paket', 'kilat'],
+  paket: ['parcel', 'delivery', 'kilat'],
   spam: ['telemarketing', 'insurance', 'guaranteed', 'not interested'],
   scam: ['guaranteed', 'pan', 'pre-approved', 'telemarketing'],
   fraud: ['guaranteed', 'pan', 'telemarketing'],
@@ -70,7 +71,8 @@ const SYNONYMS: Record<string, string[]> = {
   car: ['autocare', 'brake', 'service centre'],
 };
 
-const LANGS: Language[] = ['English', 'Telugu', 'Hindi', 'Tamil', 'Kannada'];
+/** Words that select a language filter. Bahasa also answers to "indonesian". */
+const LANG_WORDS: Partial<Record<Language, string>> = { Bahasa: 'bahasa|indonesian|indonesia' };
 
 @Injectable({ providedIn: 'root' })
 export class SearchService {
@@ -191,8 +193,8 @@ export class SearchService {
     take(/\b(outgoing|i called|dialled|dialed)\b/, () => (filters.direction = 'outgoing'), 'Direction: outgoing');
     take(/\bmissed\b/, () => (filters.direction = 'missed'), 'Direction: missed');
 
-    for (const lang of LANGS) {
-      const re = new RegExp(`\\b${lang.toLowerCase()}\\b`);
+    for (const lang of LANGUAGES) {
+      const re = new RegExp(`\\b(${LANG_WORDS[lang] ?? lang.toLowerCase()})\\b`);
       take(re, () => (filters.language = lang), `Language: ${lang}`);
     }
 

@@ -2,7 +2,7 @@ import { Component, inject } from '@angular/core';
 import { SettingsStore } from '../../core/settings.service';
 import { CallStore } from '../../core/call-store.service';
 import { NotificationService } from '../../core/notification.service';
-import { AppSettings, Language } from '../../core/models';
+import { AppSettings, LANGUAGES, Language } from '../../core/models';
 import { Icon } from '../../shared/icon';
 import { LANG_TAGS, SAMPLE_TEXT, TtsService } from '../../core/tts.service';
 
@@ -32,27 +32,20 @@ export class Settings {
   protected tts = inject(TtsService);
   protected tags = LANG_TAGS;
 
-  protected languages: Language[] = ['English', 'Telugu', 'Hindi', 'Tamil', 'Kannada'];
+  protected languages = LANGUAGES;
   protected stt = [
-    { v: 'mock', l: 'Mock (local dummy data)' },
-    { v: 'azure', l: 'Azure AI Speech' },
+    { v: 'mock', l: 'Mock (scripted transcripts)' },
+    { v: 'sarvam', l: 'Sarvam Saaras (Google for Bahasa)' },
     { v: 'google', l: 'Google Cloud Speech-to-Text' },
-    { v: 'whisper', l: 'OpenAI Whisper' },
-    { v: 'bhashini', l: 'Bhashini (Indic languages)' },
   ];
   protected llm = [
     { v: 'mock', l: 'Mock (rule-based, local)' },
-    { v: 'gpt', l: 'OpenAI GPT' },
-    { v: 'azure-openai', l: 'Azure OpenAI (enterprise)' },
-    { v: 'enterprise', l: 'Enterprise LLM (self-hosted)' },
+    { v: 'sarvam', l: 'Sarvam LLM (cloud or self-hosted)' },
   ];
 
   protected ttsEngines = [
     { v: 'browser', l: 'Browser voices (free, on-device)' },
-    { v: 'azure', l: 'Azure AI Speech (Neural TTS)' },
-    { v: 'google', l: 'Google Cloud Text-to-Speech' },
-    { v: 'bhashini', l: 'Bhashini (Indic languages)' },
-    { v: 'elevenlabs', l: 'ElevenLabs' },
+    { v: 'sarvam', l: 'Sarvam Bulbul (browser voice for Bahasa)' },
   ];
   protected rates = [0.75, 1, 1.25, 1.5];
 
@@ -75,7 +68,11 @@ export class Settings {
   protected set<K extends keyof AppSettings>(k: K, v: AppSettings[K]) {
     this.s.patch({ [k]: v } as Partial<AppSettings>);
     if (k === 'sttProvider' || k === 'llmProvider' || k === 'ttsProvider') {
-      if (v !== 'mock') this.notify.show({ title: 'Preference saved', body: 'Real providers need backend API keys. The demo keeps using local mock data.', kind: 'info' }, 5000);
+      if (v === 'sarvam' && k !== 'sttProvider') {
+        this.notify.show({ title: 'Sarvam selected', body: 'Calls go through the local proxy: run "npm run server" with SARVAM_API_KEY set (see README). The app falls back to the demo if the proxy is not running.', kind: 'info' }, 7000);
+      } else if (k === 'sttProvider' && v !== 'mock') {
+        this.notify.show({ title: 'Preference saved', body: 'The simulator plays scripted transcripts; this choice shows the speech-to-text routing (Sarvam has no Bahasa, so Bahasa goes to Google).', kind: 'info' }, 7000);
+      }
     }
   }
 

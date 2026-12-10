@@ -4,6 +4,8 @@ import { CallStore } from '../../core/call-store.service';
 import { Icon } from '../../shared/icon';
 import { CallRow } from '../../shared/call-row';
 import { DuePipe, DurationPipe } from '../../shared/pipes';
+import { TRUST_LEVELS, Trust } from '../../core/models';
+import { trustOf } from '../../core/trust.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -39,6 +41,32 @@ export class Dashboard {
       { key: 'negative', label: 'Negative', pct: Math.round((count('negative') / n) * 100) },
     ];
   });
+
+  // ── Caller trust: the four call types ──
+  protected readonly trustInfo: Record<Trust, { label: string; desc: string }> = {
+    verified: { label: 'Verified', desc: 'Verified businesses & saved contacts' },
+    unverified: { label: 'Unverified', desc: 'Unknown numbers, no red flags' },
+    spam: { label: 'Spam', desc: 'Promotional series or crowd-reported' },
+    scam: { label: 'Scam', desc: 'Fraud signals heard in the call' },
+  };
+  protected trustTiles = computed(() => {
+    const counts = this.stats().trust;
+    const total = Math.max(1, this.stats().total);
+    const calls = this.store.calls();
+    return TRUST_LEVELS.map((t) => ({
+      key: t,
+      ...this.trustInfo[t],
+      count: counts[t],
+      pct: Math.round((counts[t] / total) * 100),
+      sub:
+        t === 'verified'
+          ? `${calls.filter((c) => trustOf(c) === t && c.businessId).length} businesses · ${calls.filter((c) => trustOf(c) === t && !c.businessId).length} contacts`
+          : '',
+    }));
+  });
+  /** Most recent spam / scam calls, with the reason they were flagged. */
+  protected threats = computed(() => this.store.calls().filter((c) => trustOf(c) === 'scam' || trustOf(c) === 'spam').slice(0, 4));
+  protected trustOf = trustOf;
 
   protected langMax = computed(() => Math.max(1, ...this.stats().languages.map(([, n]) => n)));
 }

@@ -6,7 +6,9 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "server": "node server/sarvam-proxy.mjs",
+    "test:server": "node --test server/sarvam-proxy.test.mjs"
   },
   "private": true,
   "packageManager": "npm@11.12.1",
@@ -28,5 +30,8 @@
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
     "vitest": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

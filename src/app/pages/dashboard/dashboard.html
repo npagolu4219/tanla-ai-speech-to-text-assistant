@@ -32,6 +32,39 @@
   </div>
 </div>
 
+<section class="card trust-card">
+  <div class="card-head">
+    <h3><app-icon name="shield" [size]="16" /> Caller trust</h3>
+    <a routerLink="/live">Simulate a call type →</a>
+  </div>
+  <div class="trust-bar">
+    @for (t of trustTiles(); track t.key) {
+      <span [class]="'tb-' + t.key" [style.flex]="t.count || 0.0001" [title]="t.label + ' ' + t.count"></span>
+    }
+  </div>
+  <div class="trust-tiles">
+    @for (t of trustTiles(); track t.key) {
+      <div class="tt">
+        <span [class]="'trust t-' + t.key">{{ t.label }}</span>
+        <strong>{{ t.count }}</strong>
+        <small>{{ t.pct }}% of calls · {{ t.desc }}</small>
+        @if (t.sub) { <small>{{ t.sub }}</small> }
+      </div>
+    }
+  </div>
+  @if (threats().length) {
+    <div class="label mt">Recent spam &amp; scam</div>
+    @for (c of threats(); track c.id) {
+      <a class="threat" [routerLink]="['/calls', c.id]">
+        <span [class]="'trust t-' + trustOf(c)">{{ trustInfo[trustOf(c)].label }}</span>
+        <span class="num">{{ c.phone }}</span>
+        <span class="grow muted small">{{ c.trustReason }}</span>
+        <app-icon name="chevron-right" [size]="14" />
+      </a>
+    }
+  }
+</section>
+
 <div class="dash-grid">
   <section class="card flush recent">
     <div class="card-head pad">

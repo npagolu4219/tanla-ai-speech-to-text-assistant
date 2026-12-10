@@ -1,9 +1,10 @@
 import { Injectable, computed, effect, signal } from '@angular/core';
-import { ActionItem, Call } from './models';
+import { ActionItem, Call, TRUST_LEVELS, Trust, trustOf } from './models';
 import { MOCK_CALLS } from '../data/mock-calls';
 import { load, save } from './storage';
 
-const KEY = 'tca.calls.v1';
+// v3: English + Bahasa only, calls carry trust (verified / unverified / spam / scam). Older saved demo data is replaced.
+const KEY = 'tca.calls.v3';
 
 export interface ActionWithCall extends ActionItem {
   call: Call;
@@ -50,6 +51,7 @@ export class CallStore {
       overdue: this.openActions().filter((a) => a.due && new Date(a.due) < new Date()).length,
       avgSentiment,
       languages: [...langs.entries()].sort((a, b) => b[1] - a[1]),
+      trust: Object.fromEntries(TRUST_LEVELS.map((t) => [t, calls.filter((c) => trustOf(c) === t).length])) as Record<Trust, number>,
     };
   });
 

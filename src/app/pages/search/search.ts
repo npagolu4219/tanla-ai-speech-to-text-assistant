@@ -27,7 +27,7 @@ export class Search {
   protected examples = [
     'What did I promise this week?',
     'unknown callers who asked for documents',
-    'calls in Telugu about medicines',
+    'calls in Bahasa about a parcel',
     'negative calls with pending actions',
     'home loan interest rate',
     'spam',

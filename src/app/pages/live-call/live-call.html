@@ -1,7 +1,7 @@
 <div class="page-head">
   <div>
     <h1>Live call</h1>
-    <p>Simulates an incoming call from an unknown number, end to end: detection → consent → recording → live transcription → AI analysis.</p>
+    <p>Simulates the four call types end to end: trust check → consent → recording → live transcription → scam detection → AI analysis.</p>
   </div>
   @if (phase() !== 'idle') {
     <button class="btn" (click)="reset()"><app-icon name="refresh" [size]="15" /> Reset</button>
@@ -22,12 +22,30 @@
           </div>
         }
         @case ('ringing') {
+          @let l = lookup();
           <div class="ph-call">
             <small class="ph-label">Incoming call</small>
-            <div class="ring-avatar"><span>?</span></div>
-            <h2>{{ scenario().phone }}</h2>
-            <p class="ph-sub">Unknown number · not in contacts</p>
-            <span class="ph-chip"><app-icon name="shield" [size]="12" /> No spam reports</span>
+            @switch (l.trust) {
+              @case ('verified') {
+                <div class="ring-avatar known"><app-icon name="check" [size]="40" /></div>
+                <h2 class="sm">{{ l.business?.name }}</h2>
+                <p class="ph-sub">{{ scenario().phone }}</p>
+                <span class="ph-chip"><app-icon name="shield" [size]="12" /> Verified business</span>
+                <p class="ph-purpose">{{ l.business?.purposes?.[0] }}</p>
+              }
+              @case ('spam') {
+                <div class="ring-avatar spam"><app-icon name="alert" [size]="38" /></div>
+                <h2>{{ scenario().phone }}</h2>
+                <p class="ph-sub">Likely spam</p>
+                <span class="ph-chip red"><app-icon name="alert" [size]="12" /> {{ l.reason }}</span>
+              }
+              @default {
+                <div class="ring-avatar"><span>?</span></div>
+                <h2>{{ scenario().phone }}</h2>
+                <p class="ph-sub">Unverified · not in contacts</p>
+                <span class="ph-chip grey"><app-icon name="shield" [size]="12" /> No spam reports</span>
+              }
+            }
             <div class="ph-btns">
               <button class="round red" (click)="decline()" aria-label="Decline"><app-icon name="phone-off" [size]="22" /></button>
               <button class="round green ring" (click)="accept()" aria-label="Accept"><app-icon name="phone" [size]="22" /></button>
@@ -46,9 +64,12 @@
             <small class="ph-label">
               @if (phase() === 'live') { <span class="rec"></span> REC · {{ elapsed() | duration: 'clock' }} } @else { Call ended }
             </small>
-            <div class="ring-avatar" [class.known]="identified()"><span>{{ identified() ? callerLabel()[0] : '?' }}</span></div>
+            <div class="ring-avatar" [class.known]="identified() && liveTrust() !== 'scam'" [class.spam]="liveTrust() === 'scam' || liveTrust() === 'spam'"><span>{{ identified() ? callerLabel()[0] : '?' }}</span></div>
             <h2 class="sm">{{ callerLabel() }}</h2>
             <p class="ph-sub">{{ scenario().phone }}</p>
+            @if (liveTrust() === 'scam') {
+              <span class="ph-chip red"><app-icon name="alert" [size]="12" /> Scam suspected: don't share OTP</span>
+            }
             @if (phase() === 'live') {
               <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
               <div class="ph-btns">
@@ -70,30 +91,62 @@
           <div class="scen">
             @for (s of scenarios; track s.key) {
               <button [class.on]="scenario().key === s.key" (click)="pick(s.key)">
-                <strong>{{ s.label }}</strong>
-                <small>{{ s.phone }} · {{ s.language }}</small>
+                <span class="row" style="justify-content:space-between">
+                  <strong>{{ s.label }}</strong>
+                  <span class="trust" [class]="'trust t-' + s.trust">{{ trustLabel[s.trust] }}</span>
+                </span>
+                <small>{{ s.phone }} · {{ s.language === 'Bahasa' ? 'Bahasa Indonesia' : s.language }}</small>
               </button>
             }
           </div>
           <div class="pipeline-preview">
-            @for (p of ['Detect call', 'Consent', 'Record', 'Transcribe', 'Identify', 'Summarise', 'Extract actions']; track p; let last = $last) {
+            @for (p of ['Trust check', 'Consent', 'Record', 'Transcribe', 'Scam watch', 'Identify', 'Summarise', 'Extract actions']; track p; let last = $last) {
               <span class="chip outline">{{ p }}</span>
               @if (!last) { <app-icon name="chevron-right" [size]="14" /> }
             }
           </div>
           <button class="btn primary lg mt" (click)="ring()"><app-icon name="phone-in" [size]="18" /> Simulate incoming call</button>
           <p class="muted small mt">
-            STT: <strong>{{ settings.settings().sttProvider }}</strong> · LLM: <strong>{{ ai.providerName }}</strong>.
+            STT: <strong>{{ route().stt }}</strong> · LLM: <strong>{{ ai.providerName }}</strong> · Voice: <strong>{{ route().tts }}</strong>.
             Real recording depends on OS / telecom capabilities (e.g. Android call-recording APIs, VoIP / cloud telephony).
           </p>
         </section>
       }
       @case ('ringing') {
+        @let l = lookup();
         <section class="card hint">
-          <span class="ai-badge"><app-icon name="sparkles" [size]="12" /> Assistant</span>
-          <h3>Incoming call detected</h3>
-          <p class="muted">The number <strong>{{ scenario().phone }}</strong> is not in your contacts. Once you answer, the assistant will identify who it is from the conversation.</p>
-          <p class="muted small mt">Accept on the phone to continue.</p>
+          <span class="ai-badge"><app-icon name="sparkles" [size]="12" /> Trust check · before you answer</span>
+          @switch (l.trust) {
+            @case ('verified') {
+              @let b = l.business!;
+              <h3><span class="trust t-verified">Verified</span> {{ b.name }}</h3>
+              <p class="muted">{{ scenario().phone }} is registered to <strong>{{ b.name }}</strong> ({{ b.verificationId }}, verified {{ b.verifiedOn }}).
+                @if (settings.settings().ttsAnnounceCaller) { The assistant announced the call out loud. }</p>
+              <div class="preload">
+                <div class="label">Preloaded by {{ b.name }}</div>
+                <dl>
+                  <dt>Calls about</dt><dd>{{ b.purposes.join(' · ') }}</dd>
+                  <dt>Never asks for</dt><dd>{{ b.neverAsks.join(', ') }}</dd>
+                  <dt>Languages</dt><dd>{{ b.languages.join(', ') }}</dd>
+                  <dt>Greeting voice</dt><dd>{{ b.voice.sarvamSpeaker ? 'Sarvam Bulbul · ' + b.voice.sarvamSpeaker : 'Browser / cloud voice (no Bulbul voice for ' + b.languages[0] + ')' }}</dd>
+                </dl>
+                <details>
+                  <summary>LLM instructions used for this call</summary>
+                  <pre>{{ b.instructions }}</pre>
+                </details>
+              </div>
+            }
+            @case ('spam') {
+              <h3><span class="trust t-spam">Spam</span> Likely unwanted call</h3>
+              <p class="muted">{{ l.reason }}. Recommended: decline. Answer anyway to see how the call is summarised and filed as spam.</p>
+            }
+            @default {
+              <h3><span class="trust t-unverified">Unverified</span> Unknown number</h3>
+              <p class="muted"><strong>{{ scenario().phone }}</strong> is not in your contacts or the verified business registry, and has no spam reports.
+                The assistant identifies the caller from the conversation and watches for scam signals while you talk.</p>
+            }
+          }
+          <p class="muted small mt">Accept or decline on the phone.</p>
         </section>
       }
       @case ('declined') {
@@ -131,7 +184,8 @@
           <div class="live-head">
             <span class="rec"></span>
             <strong>Live transcription</strong>
-            <span class="chip info"><app-icon name="globe" [size]="12" /> {{ scenario().language }} detected</span>
+            <span class="chip info"><app-icon name="globe" [size]="12" /> {{ scenario().language === 'Bahasa' ? 'Bahasa Indonesia' : scenario().language }} detected</span>
+            <span [class]="'trust t-' + liveTrust()">{{ trustLabel[liveTrust()] }}</span>
             <span class="grow"></span>
             @if (identified()) {
               <span class="chip success fade"><app-icon name="check" [size]="12" /> Caller identified</span>
@@ -139,6 +193,15 @@
               <span class="chip warn"><span class="spinner" style="width:10px;height:10px"></span> Identifying caller…</span>
             }
           </div>
+          @if (scan().signals.length) {
+            <div class="alert" [class.danger]="scan().scam">
+              <app-icon name="alert" [size]="18" />
+              <div>
+                <strong>{{ scan().scam ? 'Possible scam: do not share OTP, PIN or card details' : 'Caution' }}</strong>
+                <ul>@for (sig of scan().signals; track sig) { <li>{{ sig }}</li> }</ul>
+              </div>
+            </div>
+          }
           <div class="live-transcript">
             @for (s of shown(); track $index) {
               <div class="lt" [class.me]="s.line.speaker === 'me'">
@@ -185,6 +248,10 @@
             </div>
             <p class="muted small">Caller identified as</p>
             <p><strong>{{ c.callerName }}</strong> · {{ c.category }} · {{ (c.confidence * 100).toFixed(0) }}% confidence</p>
+            <p class="mt"><span [class]="'trust t-' + c.trust">{{ trustLabel[c.trust] }}</span> <span class="muted small">{{ c.trustReason }}</span></p>
+            @if (c.trustSignals?.length) {
+              <ul class="muted small signals">@for (sig of c.trustSignals; track sig) { <li>{{ sig }}</li> }</ul>
+            }
             <p class="mt" style="line-height:1.6">{{ c.summary }}</p>
             <div class="label mt">Action items</div>
             <ul class="done-actions">

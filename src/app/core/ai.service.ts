@@ -1,5 +1,9 @@
-import { Injectable, inject } from '@angular/core';
-import { Call, CallInsights } from './models';
+import { Injectable, InjectionToken, inject } from '@angular/core';
+import { Call, CallInsights, Sentiment } from './models';
+import { SettingsStore } from './settings.service';
+import { NotificationService } from './notification.service';
+import { trustOf } from './models';
+import { businessByNumber } from '../data/verified-businesses';
 import { CallStore } from './call-store.service';
 import { SearchService } from './search.service';
 import { LiveScenario } from '../data/live-scenarios';
@@ -13,6 +17,8 @@ export interface AssistantReply {
 export interface CallAnalysis {
   summary: string;
   insights: CallInsights;
+  /** True when a verified business broke its own preloaded rules (e.g. asked for an OTP). */
+  policyViolation?: boolean;
 }
 
 /**
@@ -20,7 +26,7 @@ export interface CallAnalysis {
  *
  * Production implementation would:
  *  - stream audio to a speech-to-text service (e.g. Azure Speech / Google STT / Whisper)
- *    with diarization and language auto-detect (en-IN, te-IN, hi-IN …)
+ *    with diarization and language auto-detect (en-IN, id-ID)
  *  - send the transcript to GPT / an enterprise LLM for summary, insights and action items
  *  - answer natural-language questions with retrieval over the call history (RAG)
  */
@@ -106,10 +112,10 @@ export class MockAiProvider extends AiProvider {
     }
 
     if (/(spam|scam|fraud|telemarket|suspicious)/.test(q)) {
-      const s = calls.filter((c) => c.category === 'Telemarketing' || c.category === 'Suspected Spam');
+      const s = calls.filter((c) => trustOf(c) === 'spam' || trustOf(c) === 'scam');
       return {
-        intro: s.length ? `I flagged ${s.length} call(s) as telemarketing or possible spam:` : 'No spam calls detected.',
-        bullets: s.map((c) => ({ text: `${c.phone} — ${c.insights.intent}`, callId: c.id, meta: c.insights.keyPoints.join(' · ') })),
+        intro: s.length ? `I flagged ${s.length} call(s) as spam or scam:` : 'No spam or scam calls detected.',
+        bullets: s.map((c) => ({ text: `${trustOf(c) === 'scam' ? 'Scam' : 'Spam'}: ${c.phone} — ${c.insights.intent}`, callId: c.id, meta: c.trustReason ?? c.insights.keyPoints.join(' · ') })),
         outro: 'Tip: never share PAN, Aadhaar, OTP or date of birth with unsolicited callers.',
       };
     }
@@ -160,17 +166,157 @@ export class MockAiProvider extends AiProvider {
   }
 }
 
-/** Thin facade the UI talks to; the provider is chosen in app.config.ts. */
+/** Where SarvamAiProvider sends OpenAI-style chat requests (the backend proxy in server/). */
+export const LLM_ENDPOINT = new InjectionToken<string>('LLM_ENDPOINT', { factory: () => '/api/chat' });
+
+type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+
+/** Pull the JSON object out of an LLM reply (drops <think> blocks and ``` fences). */
+export function extractJson<T>(content: string): T {
+  const body = content.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```(?:json)?/g, '');
+  const start = body.indexOf('{');
+  const end = body.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('The model did not return JSON');
+  return JSON.parse(body.slice(start, end + 1)) as T;
+}
+
+const SYSTEM_ANALYST = [
+  'You are a call assistant for a phone user in India and Indonesia.',
+  'You receive a speaker-separated call transcript (original language plus English translation where available).',
+  'Reply with ONLY a JSON object, no prose, in this shape:',
+  '{"summary": string, "topics": string[], "sentiment": "positive"|"neutral"|"negative", "sentimentScore": number (-1..1),',
+  ' "intent": string, "keyPoints": string[], "entities": [{"label": string, "value": string}], "policyViolation": boolean}',
+  'Write the summary and key points in English for the phone user ("you"). Keep names, amounts and dates exactly as spoken.',
+].join('\n');
+
+/** Prompt for analysing a call. Verified businesses add their preloaded instructions. */
+export function buildAnalysisPrompt(s: Pick<LiveScenario, 'phone' | 'language' | 'lines'>): ChatMessage[] {
+  const business = businessByNumber(s.phone);
+  const system = business
+    ? `${SYSTEM_ANALYST}\n\nPreloaded instructions from the verified business:\n${business.instructions}`
+    : `${SYSTEM_ANALYST}\n\nThe caller is NOT a verified business. Watch for scam signals (OTP/PIN requests, threats, payment demands) and mention them in keyPoints.`;
+  const transcript = s.lines
+    .map((l) => `[${l.at}s] ${l.speaker === 'me' ? 'USER' : 'CALLER'}: ${l.text}${l.translation ? `\n      (English: ${l.translation})` : ''}`)
+    .join('\n');
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: `Call language: ${s.language}. Caller number: ${s.phone}.\n\nTranscript:\n${transcript}` },
+  ];
+}
+
+/** Prompt for the assistant: question plus a compact view of the call history (simple RAG). */
+export function buildAskPrompt(question: string, calls: Call[]): ChatMessage[] {
+  const context = calls
+    .slice(0, 40)
+    .map((c) => {
+      const open = c.actionItems.filter((a) => !a.done).map((a) => `${a.text}${a.due ? ` (due ${a.due.slice(0, 16)})` : ''}`);
+      return `- id=${c.id} | ${c.startedAt.slice(0, 16)} | ${c.callerName} | ${c.phone} | trust=${trustOf(c)} | ${c.language}\n  summary: ${c.summary}${open.length ? `\n  open actions: ${open.join('; ')}` : ''}`;
+    })
+    .join('\n');
+  return [
+    {
+      role: 'system',
+      content: [
+        'You answer questions about the user\'s phone calls using ONLY the call records below. Today is ' + new Date().toISOString().slice(0, 10) + '.',
+        'Reply with ONLY JSON: {"intro": string, "bullets": [{"text": string, "callId": string}], "outro": string}. callId must be an id from the records. Use an empty bullets list when nothing matches.',
+        '',
+        'Call records:',
+        context,
+      ].join('\n'),
+    },
+    { role: 'user', content: question },
+  ];
+}
+
+/**
+ * LLM provider for Sarvam (sarvam-105b via api.sarvam.ai, or self-hosted sarvam-m / sarvam-30b).
+ * The browser never sees an API key: it calls the proxy in server/, which adds the key.
+ */
+@Injectable({ providedIn: 'root' })
+export class SarvamAiProvider extends AiProvider {
+  readonly name = 'Sarvam LLM (via backend proxy)';
+  private endpoint = inject(LLM_ENDPOINT);
+  private store = inject(CallStore);
+
+  async chat(messages: ChatMessage[], maxTokens = 1200): Promise<string> {
+    const res = await fetch(this.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages, temperature: 0.2, max_tokens: maxTokens }),
+    });
+    if (!res.ok) throw new Error(`LLM request failed (${res.status}) ${(await res.text()).slice(0, 200)}`.trim());
+    const data = await res.json();
+    return data?.choices?.[0]?.message?.content ?? '';
+  }
+
+  async analyze(scenario: LiveScenario): Promise<CallAnalysis> {
+    type Out = Partial<CallInsights> & { summary?: string; policyViolation?: boolean };
+    const o = extractJson<Out>(await this.chat(buildAnalysisPrompt(scenario)));
+    const fallback = scenario.insights;
+    const sentiment: Sentiment = (['positive', 'neutral', 'negative'] as const).includes(o.sentiment as Sentiment) ? (o.sentiment as Sentiment) : fallback.sentiment;
+    return {
+      summary: o.summary?.trim() || scenario.summary,
+      policyViolation: !!o.policyViolation,
+      insights: {
+        topics: Array.isArray(o.topics) && o.topics.length ? o.topics.slice(0, 6).map(String) : fallback.topics,
+        sentiment,
+        sentimentScore: typeof o.sentimentScore === 'number' ? Math.max(-1, Math.min(1, o.sentimentScore)) : fallback.sentimentScore,
+        intent: o.intent?.toString() || fallback.intent,
+        keyPoints: Array.isArray(o.keyPoints) ? o.keyPoints.slice(0, 6).map(String) : fallback.keyPoints,
+        entities: Array.isArray(o.entities) ? o.entities.filter((e) => e?.label && e?.value).slice(0, 8) : fallback.entities,
+      },
+    };
+  }
+
+  async ask(question: string): Promise<AssistantReply> {
+    const calls = this.store.calls();
+    const content = await this.chat(buildAskPrompt(question, calls), 900);
+    try {
+      const o = extractJson<AssistantReply>(content);
+      const ids = new Set(calls.map((c) => c.id));
+      return {
+        intro: String(o.intro ?? ''),
+        bullets: (Array.isArray(o.bullets) ? o.bullets : []).map((b) => ({ text: String(b.text), callId: b.callId && ids.has(b.callId) ? b.callId : undefined })),
+        outro: o.outro ? String(o.outro) : undefined,
+      };
+    } catch {
+      return { intro: content.replace(/<think>[\s\S]*?<\/think>/g, '').trim(), bullets: [] };
+    }
+  }
+}
+
+/**
+ * What the UI talks to. Uses Sarvam when Settings → Language model is "Sarvam",
+ * and falls back to the local mock (with a warning) if the proxy or the model fails.
+ */
 @Injectable({ providedIn: 'root' })
 export class AiService {
-  private provider = inject(AiProvider);
+  private mock = inject(AiProvider);
+  private sarvam = inject(SarvamAiProvider);
+  private settings = inject(SettingsStore);
+  private notify = inject(NotificationService);
+
+  private get active(): AiProvider {
+    return this.settings.settings().llmProvider === 'sarvam' ? this.sarvam : this.mock;
+  }
   get providerName() {
-    return this.provider.name;
+    return this.active.name;
   }
   analyze(s: LiveScenario) {
-    return this.provider.analyze(s);
+    return this.withFallback((p) => p.analyze(s));
   }
   ask(q: string) {
-    return this.provider.ask(q);
+    return this.withFallback((p) => p.ask(q));
+  }
+
+  private async withFallback<T>(fn: (p: AiProvider) => Promise<T>): Promise<T> {
+    const p = this.active;
+    try {
+      return await fn(p);
+    } catch (e) {
+      if (p === this.mock) throw e;
+      this.notify.show({ title: 'Sarvam LLM unavailable, using the demo model', body: (e as Error)?.message, kind: 'warning' }, 7000);
+      return fn(this.mock);
+    }
   }
 }

@@ -1,11 +1,13 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { LIVE_SCENARIOS, LiveScenario } from '../../data/live-scenarios';
 import { CallStore } from '../../core/call-store.service';
 import { SettingsStore } from '../../core/settings.service';
 import { NotificationService } from '../../core/notification.service';
 import { AiService } from '../../core/ai.service';
-import { Call, TranscriptLine } from '../../core/models';
+import { Call, TranscriptLine, Trust } from '../../core/models';
+import { TrustService } from '../../core/trust.service';
+import { sttRoute, ttsRoute } from '../../core/sarvam';
 import { dueIn, items } from '../../data/mock-calls';
 import { Icon } from '../../shared/icon';
 import { SpeakButton } from '../../shared/speak-button';
@@ -37,6 +39,7 @@ export class LiveCall {
   protected ai = inject(AiService);
   private router = inject(Router);
   private tts = inject(TtsService);
+  private trust = inject(TrustService);
 
   protected scenarios = LIVE_SCENARIOS;
   protected scenario = signal<LiveScenario>(LIVE_SCENARIOS[0]);
@@ -51,6 +54,21 @@ export class LiveCall {
   protected callerLabel = computed(() =>
     this.identified() ? this.scenario().identified.name : 'Unknown caller',
   );
+
+  // ── Trust (verified / unverified / spam before answering; scam from what the caller says) ──
+  protected readonly trustLabel: Record<Trust, string> = { verified: 'Verified', unverified: 'Unverified', spam: 'Spam', scam: 'Scam' };
+  /** Registry + spam reports, available while the phone is still ringing. */
+  protected lookup = computed(() => this.trust.lookup(this.scenario().phone));
+  protected business = computed(() => this.lookup().business);
+  /** Scam signals in the lines heard so far. */
+  protected scan = computed(() => this.trust.scan(this.shown().map((x) => x.line), this.scenario().phone));
+  protected liveTrust = computed<Trust>(() => (this.scan().scam ? 'scam' : this.lookup().trust));
+  protected route = computed(() => {
+    const st = this.settings.settings();
+    const lang = this.scenario().language;
+    return { stt: sttRoute(lang, st.sttProvider), tts: ttsRoute(st.defaultLanguage, st.ttsProvider) };
+  });
+  private scamAnnounced = false;
   /** Recording disclosure in the caller's language (English as fallback). */
   protected disclosure = computed<SpeechSegment[]>(() => {
     const lang = this.scenario().language;
@@ -71,7 +89,18 @@ export class LiveCall {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.clear();
-      if (this.tts.isSpeaking('disclosure')) this.tts.stop();
+      if (['disclosure', 'announce', 'scam-alert'].some((id) => this.tts.isSpeaking(id))) this.tts.stop();
+    });
+    // Warn the user out loud the moment scam signals appear in the conversation.
+    effect(() => {
+      if (this.phase() !== 'live' || !this.scan().scam || this.scamAnnounced) return;
+      this.scamAnnounced = true;
+      untracked(() => {
+        this.notify.show({ title: 'Possible scam', body: this.scan().signals[0], kind: 'warning' }, 8000);
+        if (this.settings.settings().ttsAnnounceCaller) {
+          void this.tts.speak('scam-alert', [this.trust.announcement('scam', this.settings.settings().defaultLanguage)], { quiet: true });
+        }
+      });
     });
   }
 
@@ -83,14 +112,23 @@ export class LiveCall {
   protected ring() {
     this.reset();
     this.phase.set('ringing');
+    const l = this.lookup();
+    // A verified business is identified before the call is answered.
+    this.identified.set(l.trust === 'verified');
+    if (this.settings.settings().ttsAnnounceCaller && l.trust !== 'unverified') {
+      const lang = this.settings.settings().defaultLanguage;
+      void this.tts.speak('announce', [this.trust.announcement(l.trust, lang, l.business)], { quiet: true });
+    }
   }
 
   protected decline() {
     this.clear();
+    if (this.tts.isSpeaking('announce')) this.tts.stop();
     this.phase.set('declined');
   }
 
   protected accept() {
+    if (this.tts.isSpeaking('announce')) this.tts.stop();
     this.phase.set('consent');
   }
 
@@ -137,11 +175,14 @@ export class LiveCall {
 
   private async runPipeline() {
     const s = this.scenario();
+    const verdict = this.trust.classify(s.phone, s.lines);
+    const business = verdict.business;
     const steps: Step[] = [
       { key: 'rec', label: 'Finalising recording', detail: 'Encrypted audio saved on device', state: 'pending' },
-      { key: 'stt', label: 'Speech-to-text', detail: `${s.language} · speaker diarization · ${s.lines.length} utterances`, state: 'pending' },
+      { key: 'stt', label: 'Speech-to-text', detail: `${this.route().stt} · speaker diarization · ${s.lines.length} utterances`, state: 'pending' },
+      { key: 'trust', label: 'Trust check', detail: `${this.trustLabel[verdict.trust]} · ${verdict.reason}`, state: 'pending' },
       { key: 'id', label: 'Caller identification', detail: `${s.identified.name} (${Math.round(s.identified.confidence * 100)}%)`, state: 'pending' },
-      { key: 'sum', label: 'AI summary', detail: 'Concise summary + key points', state: 'pending' },
+      { key: 'sum', label: 'AI summary', detail: `${this.ai.providerName}${business ? ` · preloaded instructions from ${business.name}` : ''}`, state: 'pending' },
       { key: 'act', label: 'Action item extraction', detail: `${s.actions.length} commitments / tasks found`, state: 'pending' },
       { key: 'ins', label: 'Insights', detail: `Sentiment ${s.insights.sentiment} · intent "${s.insights.intent}"`, state: 'pending' },
     ];
@@ -159,14 +200,23 @@ export class LiveCall {
 
     const id = `c${Date.now()}`;
     const last = s.lines.at(-1)!;
+    // A verified business that breaks its own preloaded rules (e.g. asks for an OTP) is treated as a scam: likely spoofed.
+    const final =
+      analysis.policyViolation && verdict.trust !== 'scam'
+        ? { ...verdict, trust: 'scam' as const, reason: `Broke ${business?.name ?? 'the business'}'s preloaded rules: possible number spoofing` }
+        : verdict;
     const call: Call = {
       id,
       phone: s.phone,
       callerName: s.identified.name,
       known: false,
       category: s.identified.category,
-      identifiedBy: 'Inferred from conversation',
+      identifiedBy: final.trust === 'scam' ? 'Scam signals in conversation' : business ? 'Verified business registry' : 'Inferred from conversation',
       confidence: s.identified.confidence,
+      trust: final.trust,
+      trustReason: final.reason,
+      businessId: business?.id,
+      trustSignals: final.signals.length ? final.signals : undefined,
       direction: 'incoming',
       startedAt: new Date(Date.now() - (last.at + 6) * 1000).toISOString(),
       durationSec: last.at + 6,
@@ -208,6 +258,7 @@ export class LiveCall {
     this.identified.set(false);
     this.steps.set([]);
     this.savedCall.set(null);
+    this.scamAnnounced = false;
     this.phase.set('idle');
   }
 

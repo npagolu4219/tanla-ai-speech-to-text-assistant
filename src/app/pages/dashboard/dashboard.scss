@@ -105,3 +105,15 @@
   .dash-grid { grid-template-columns: 1fr; }
   .recent { grid-row: auto; }
 }
+
+/* caller trust */
+.trust-card { margin-bottom: 20px; }
+.trust-bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 2px; margin: 4px 0 14px;
+  .tb-verified { background: var(--success); } .tb-unverified { background: #b3b3ad; } .tb-spam { background: var(--warn); } .tb-scam { background: var(--danger); } }
+.trust-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+  .tt { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  strong { font-size: 24px; line-height: 1.1; }
+  small { color: var(--muted); font-size: 12px; } }
+.threat { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); text-decoration: none; color: inherit;
+  .num { font-variant-numeric: tabular-nums; font-size: 13px; } &:hover .num { color: var(--brand-ink); } }
+@media (max-width: 900px) { .trust-tiles { grid-template-columns: repeat(2, 1fr); } }

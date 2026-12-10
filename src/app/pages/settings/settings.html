@@ -32,19 +32,19 @@
   <section class="card">
     <div class="card-head"><h3><app-icon name="globe" [size]="16" /> Languages & transcription</h3></div>
     <label class="opt">
-      <div class="grow"><strong>Auto-detect spoken language</strong><small>Handles code-mixed speech, e.g. Telugu + English</small></div>
+      <div class="grow"><strong>Auto-detect spoken language</strong><small>Handles code-mixed speech, e.g. Bahasa Indonesia + English</small></div>
       <span class="switch"><input type="checkbox" [checked]="st.autoDetectLanguage" (change)="toggle('autoDetectLanguage')" /><span></span></span>
     </label>
     <div class="opt">
-      <div class="grow"><strong>Default language</strong><small>Used when auto-detect is off</small></div>
+      <div class="grow"><strong>Default language</strong><small>Used when auto-detect is off, and for spoken caller announcements</small></div>
       <div class="langs">
         @for (l of languages; track l) {
-          <button class="chip" [class.brand]="st.defaultLanguage === l" [class.outline]="st.defaultLanguage !== l" style="cursor:pointer;font:inherit;font-size:12px" (click)="set('defaultLanguage', l)">{{ l }}</button>
+          <button class="chip" [class.brand]="st.defaultLanguage === l" [class.outline]="st.defaultLanguage !== l" style="cursor:pointer;font:inherit;font-size:12px" (click)="set('defaultLanguage', l)">{{ l === 'Bahasa' ? 'Bahasa Indonesia' : l }}</button>
         }
       </div>
     </div>
     <label class="opt">
-      <div class="grow"><strong>Show English translations</strong><small>Under Telugu, Hindi and other regional-language lines</small></div>
+      <div class="grow"><strong>Show English translations</strong><small>Under Bahasa Indonesia lines</small></div>
       <span class="switch"><input type="checkbox" [checked]="st.showTranslations" (change)="toggle('showTranslations')" /><span></span></span>
     </label>
   </section>
@@ -52,7 +52,7 @@
   <section class="card">
     <div class="card-head"><h3><app-icon name="sparkles" [size]="16" /> AI providers</h3></div>
     <div class="opt">
-      <div class="grow"><strong>Speech-to-text</strong><small>Streaming STT with speaker diarization</small></div>
+      <div class="grow"><strong>Speech-to-text</strong><small>Sarvam Saaras transcribes English; Bahasa goes to Google Speech-to-Text</small></div>
       <select class="input" (change)="set('sttProvider', $any($event.target).value)">
         @for (o of stt; track o.v) { <option [value]="o.v" [selected]="st.sttProvider === o.v">{{ o.l }}</option> }
       </select>
@@ -64,9 +64,9 @@
       </select>
     </div>
     <p class="note mt">
-      Demo mode: every AI response comes from local dummy data (<code>MockAiProvider</code>).
-      To go live, implement <code>AiProvider</code> against your backend and register it in <code>app.config.ts</code>.
-      API keys should stay on the server, never in the Angular app.
+      Mock uses local dummy data. Sarvam sends calls to the proxy in <code>server/</code>, which calls Sarvam's API
+      (<code>sarvam-105b</code>) or your self-hosted <code>sarvam-m</code> / <code>sarvam-30b</code>. Verified businesses add their preloaded
+      instructions to the prompt. API keys stay on the server, never in the Angular app.
     </p>
   </section>
 
@@ -81,7 +81,7 @@
       </label>
       @if (st.ttsEnabled) {
         <div class="opt">
-          <div class="grow"><strong>Voice engine</strong><small>Cloud voices sound more natural and cover all Indian languages</small></div>
+          <div class="grow"><strong>Voice engine</strong><small>Sarvam Bulbul voices English; it has no Bahasa voice, so Bahasa uses the browser voice</small></div>
           <select class="input" (change)="set('ttsProvider', $any($event.target).value)">
             @for (o of ttsEngines; track o.v) { <option [value]="o.v" [selected]="st.ttsProvider === o.v">{{ o.l }}</option> }
           </select>
@@ -93,11 +93,15 @@
           </select>
         </div>
         <label class="opt">
+          <div class="grow"><strong>Announce callers</strong><small>Say "Verified call from …" or "Likely spam" when a call rings, and warn out loud when scam signals are heard. Uses the default language.</small></div>
+          <span class="switch"><input type="checkbox" [checked]="st.ttsAnnounceCaller" (change)="toggle('ttsAnnounceCaller')" /><span></span></span>
+        </label>
+        <label class="opt">
           <div class="grow"><strong>Speak assistant replies</strong><small>Read each AI assistant answer aloud automatically</small></div>
           <span class="switch"><input type="checkbox" [checked]="st.ttsAutoSpeak" (change)="toggle('ttsAutoSpeak')" /><span></span></span>
         </label>
         <div class="opt" style="display:block">
-          <strong>Voices</strong><small style="display:block;margin-bottom:6px">Installed on this device. Without a voice, the English translation is read instead.</small>
+          <strong>Browser voices</strong><small style="display:block;margin-bottom:6px">Installed on this device. Without a voice, the English translation is read instead.@if (st.ttsProvider === 'sarvam') { With Sarvam selected these are used only for Bahasa and as a fallback.}</small>
           @for (l of languages; track l) {
             @let vs = tts.voicesFor(tags[l]);
             <div class="voice">
@@ -119,8 +123,8 @@
       }
     }
     <p class="note mt">
-      Demo mode uses <code>BrowserTtsProvider</code> (Web Speech API). For production voices, register
-      <code>BackendTtsProvider</code> in <code>app.config.ts</code>; your server calls Azure / Google / Bhashini and returns audio.
+      Sarvam voices go through the local proxy (<code>npm run server</code>), which keeps the API key off the browser.
+      Bahasa is always spoken by a browser voice (or Google / Azure on the server), because Bulbul has no Bahasa voice.
     </p>
   </section>
 
